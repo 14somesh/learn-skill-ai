@@ -31,11 +31,18 @@ SAMPLE_RATE = 16000  # the browser sends 16 kHz, 16-bit, mono PCM
 
 client = AsyncSarvamAI(api_subscription_key=API_KEY) if API_KEY else None
 
-SCENARIOS = {
-    p.stem: json.loads(p.read_text(encoding="utf-8"))
-    for p in (Path(__file__).parent / "scenarios").glob("*.json")
-}
+def load_scenarios(directory: Path) -> dict[str, dict]:
+    scenarios = {}
+    for path in sorted(directory.glob("*.json")):
+        scenario = json.loads(path.read_text(encoding="utf-8"))
+        scenario_id = scenario.get("id") or path.stem
+        if scenario_id in scenarios:
+            raise ValueError(f"Duplicate scenario ID: {scenario_id}")
+        scenarios[scenario_id] = scenario
+    return scenarios
 
+
+SCENARIOS = load_scenarios(Path(__file__).parent / "scenarios")
 LANGUAGE_NAMES = {"hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English"}
 
 app = FastAPI()
@@ -45,6 +52,22 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 @app.get("/health")
 async def health():
     return {"ok": True, "key_set": bool(API_KEY), "scenarios": list(SCENARIOS)}
+
+
+@app.get("/scenarios")
+async def list_scenarios():
+    # Explicitly select public fields so new coaching data stays private.
+    return [
+        {
+            "id": scenario_id,
+            "title": s["title"],
+            "product": {k: s["product"][k] for k in ("name", "what_it_does", "price")},
+            "rep_goal": s["rep_goal"],
+            "buyer": {k: s["buyer"][k] for k in ("name", "role", "situation")},
+            "languages": [lang for lang in s["voices"] if lang in s["opening_line"]],
+        }
+        for scenario_id, s in SCENARIOS.items()
+    ]
 
 
 @app.websocket("/ws-ping")

@@ -6,6 +6,9 @@ import base64
 import json
 import os
 import types
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 os.environ.setdefault("SARVAM_API_KEY", "fake-key-for-test")
 import main  # noqa: E402
@@ -41,6 +44,40 @@ main.client = Obj(
 
 c = TestClient(main.app)
 assert c.get("/health").json()["ok"]
+
+response = c.get("/scenarios")
+assert response.status_code == 200
+catalog = {item["id"]: item for item in response.json()}
+assert catalog.keys() == main.SCENARIOS.keys()
+source = main.SCENARIOS["tabletap_cold_call"]
+expected = {
+    "id": "tabletap_cold_call",
+    "title": source["title"],
+    "product": {k: source["product"][k] for k in ("name", "what_it_does", "price")},
+    "rep_goal": source["rep_goal"],
+    "buyer": {k: source["buyer"][k] for k in ("name", "role", "situation")},
+    "languages": ["hi-IN", "mr-IN", "en-IN"],
+}
+assert catalog["tabletap_cold_call"] == expected
+
+with TemporaryDirectory(dir=Path(__file__).parent) as folder:
+    extra = {
+        **source,
+        "id": "practice",
+        "title": "Practice call",
+        "product": {**source["product"], "internal_notes": "private"},
+        "opening_line": {"mr-IN": "नमस्कार"},
+    }
+    directory = Path(folder)
+    (directory / "another.json").write_text(json.dumps(extra), encoding="utf-8")
+    (directory / "original.json").write_text(json.dumps(source), encoding="utf-8")
+    with patch.object(main, "SCENARIOS", main.load_scenarios(directory)):
+        assert c.get("/scenarios").json() == [
+            {**expected, "id": "practice", "title": "Practice call", "languages": ["mr-IN"]},
+            expected,
+        ]
+assert not calls
+print("PASS: scenario discovery, languages and public fields")
 
 with c.websocket_connect("/ws") as ws:
     ws.send_json({"type": "start", "scenario": "tabletap_cold_call", "language": "hi-IN", "difficulty": "busy"})
