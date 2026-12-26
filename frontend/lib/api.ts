@@ -1,0 +1,51 @@
+// HTTP side of the backend, plus the settings that choose real or mock.
+import type { Turn } from "./callClient";
+import { MOCK_SCENARIOS, mockReport } from "./mock";
+
+export const MOCK = process.env.NEXT_PUBLIC_MOCK === "1";
+export const BACKEND_WS = process.env.NEXT_PUBLIC_BACKEND_WS ?? "ws://localhost:8000/ws";
+// ws://host/ws -> http://host, wss://host/ws -> https://host
+const BACKEND_HTTP = BACKEND_WS.replace(/^ws/, "http").replace(/\/ws\/?$/, "");
+
+export type Scenario = {
+  id: string;
+  title: string;
+  product: { name: string; what_it_does: string; price: string };
+  rep_goal: string;
+  buyer: { name: string; role: string; situation: string };
+  languages: string[];
+};
+
+export type ReportRequest = { scenario: string; language: string; difficulty: string; history: Turn[] };
+
+export type Report = {
+  score: number;
+  outcome: "demo_booked" | "not_booked" | "hung_up";
+  stages: { name: string; score: number; feedback: string }[];
+  moments: { turn_index: number; problem: string; better_line: string }[];
+  hidden_facts_found: number;
+  hidden_facts_total: number;
+  summary: string;
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(BACKEND_HTTP + path, init);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : `Backend error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getScenarios(): Promise<Scenario[]> {
+  return MOCK ? MOCK_SCENARIOS : request("/scenarios");
+}
+
+export async function getReport(body: ReportRequest): Promise<Report> {
+  if (MOCK) return mockReport(body);
+  return request("/report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}

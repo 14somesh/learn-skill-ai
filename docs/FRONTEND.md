@@ -73,7 +73,7 @@ Response:
 If time runs short, never drop the live call, trust meter, report or retry.
 
 - [x] 1. Save this brief and a task checklist in `docs/FRONTEND.md`. Keep it updated.
-- [ ] 2. Mock mode (`NEXT_PUBLIC_MOCK=1`): fake call, scenarios and report following the contract, so everything works without the backend or credits.
+- [x] 2. Mock mode (`NEXT_PUBLIC_MOCK=1`): fake call, scenarios and report following the contract, so everything works without the backend or credits.
 - [ ] 3. Design system and landing page: distinctive, clean, works on mobile.
 - [ ] 4. Situation picker (with language and difficulty) and pre-call brief.
 - [ ] 5. Live call screen: buyer, call status, transcript, timer, trust meter, hang-up, end call.
@@ -87,6 +87,8 @@ If time runs short, never drop the live call, trust meter, report or retry.
 
 - `frontend/app/page.tsx`: one test screen for a single live call with a hard-coded scenario.
 - `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It does not handle `ready` or `trust`, and sends no `trust`.
+- `frontend/lib/api.ts`: `getScenarios()`, `getReport()`, `BACKEND_WS` and the `MOCK` flag. Screens should use these.
+- `frontend/lib/mock.ts`: fake `/ws`, scenarios and report. Buyer audio is a beep, your transcript is scripted. The 6th turn triggers `hangup`.
 - `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.
-- Backend URL comes from `NEXT_PUBLIC_BACKEND_WS` (default `ws://localhost:8000/ws`).
-- The repo's `backend/` does not yet have `/scenarios`, `/report` or `trust` messages, so those come from mock mode until it does.
+- Run mock mode (PowerShell, in `frontend/`): `$env:NEXT_PUBLIC_MOCK="1"; npm run dev`
+- Backend (Pravin): `/scenarios` and `/report` exist. `trust` messages do not yet.

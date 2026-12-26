@@ -1,5 +1,8 @@
 // Handles one practice call: mic, speech detection, the backend connection and buyer audio.
 
+import { MOCK } from "./api";
+import { MockSocket } from "./mock";
+
 export type Turn = { role: "user" | "assistant"; content: string };
 export type CallStatus = "idle" | "connecting" | "buyer-speaking" | "listening" | "you-speaking" | "thinking" | "ended";
 
@@ -49,7 +52,7 @@ export class CallClient {
     this.node.port.onmessage = (e) => this.onChunk(e.data.pcm, e.data.rms);
     src.connect(this.node);
 
-    this.ws = new WebSocket(this.o.url);
+    this.ws = MOCK ? (new MockSocket() as unknown as WebSocket) : new WebSocket(this.o.url);
     this.ws.onopen = () =>
       this.ws!.send(JSON.stringify({
         type: "start",

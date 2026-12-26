@@ -3,9 +3,8 @@
 // Test screen for today: one live call with the AI buyer.
 // The real designed screens come on Sunday; this only proves the voice loop works.
 import { useRef, useState } from "react";
+import { BACKEND_WS } from "@/lib/api";
 import { CallClient, CallStatus, Turn } from "@/lib/callClient";
-
-const BACKEND_WS = process.env.NEXT_PUBLIC_BACKEND_WS ?? "ws://localhost:8000/ws";
 
 const STATUS_TEXT: Record<CallStatus, string> = {
   idle: "Ready",
