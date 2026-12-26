@@ -1,0 +1,151 @@
+// Handles one practice call: mic, speech detection, the backend connection and buyer audio.
+
+export type Turn = { role: "user" | "assistant"; content: string };
+export type CallStatus = "idle" | "connecting" | "buyer-speaking" | "listening" | "you-speaking" | "thinking" | "ended";
+
+type Options = {
+  url: string;
+  scenario: string;
+  language: string;
+  difficulty: string;
+  history?: Turn[];
+  onStatus: (s: CallStatus) => void;
+  onTranscript: (turns: Turn[]) => void;
+  onError: (msg: string) => void;
+};
+
+const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
+const SILENCE_MS = 900; // this much quiet ends your turn
+const PRE_ROLL_CHUNKS = 3; // keep ~300 ms before speech starts so the first word isn't cut
+
+export class CallClient {
+  private ws?: WebSocket;
+  private ctx?: AudioContext;
+  private stream?: MediaStream;
+  private node?: AudioWorkletNode;
+  private queue: string[] = [];
+  private player = new Audio();
+  private playing = false;
+  private speaking = false;
+  private lastLoud = 0;
+  private preRoll: ArrayBuffer[] = [];
+  private status: CallStatus = "idle";
+  history: Turn[];
+
+  constructor(private o: Options) {
+    this.history = o.history ?? [];
+    this.player.onended = () => this.playNext();
+  }
+
+  async start() {
+    this.setStatus("connecting");
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+    });
+    this.ctx = new AudioContext();
+    await this.ctx.audioWorklet.addModule("/pcm-worklet.js");
+    const src = this.ctx.createMediaStreamSource(this.stream);
+    this.node = new AudioWorkletNode(this.ctx, "pcm-capture");
+    this.node.port.onmessage = (e) => this.onChunk(e.data.pcm, e.data.rms);
+    src.connect(this.node);
+
+    this.ws = new WebSocket(this.o.url);
+    this.ws.onopen = () =>
+      this.ws!.send(JSON.stringify({
+        type: "start",
+        scenario: this.o.scenario,
+        language: this.o.language,
+        difficulty: this.o.difficulty,
+        history: this.history,
+      }));
+    this.ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
+    this.ws.onerror = () => this.o.onError("Could not reach the backend. Is it running?");
+    this.ws.onclose = () => this.setStatus("ended");
+  }
+
+  stop() {
+    try { this.ws?.send(JSON.stringify({ type: "end" })); } catch {}
+    this.ws?.close();
+    this.stopBuyer();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.ctx?.close();
+    this.setStatus("ended");
+  }
+
+  private setStatus(s: CallStatus) {
+    this.status = s;
+    this.o.onStatus(s);
+  }
+
+  private onMessage(m: { type: string; [k: string]: unknown }) {
+    switch (m.type) {
+      case "buyer_audio":
+        this.queue.push(`data:audio/wav;base64,${m.audio as string}`);
+        if (!this.playing) this.playNext();
+        break;
+      case "state":
+        this.history = m.history as Turn[];
+        this.o.onTranscript(this.history);
+        break;
+      case "transcript":
+        if (!(m.text as string)) this.setStatus("listening");
+        break;
+      case "hangup":
+        this.o.onError("The buyer hung up.");
+        setTimeout(() => this.stop(), 4000);
+        break;
+      case "error":
+        this.o.onError(m.message as string);
+        this.setStatus("listening");
+        break;
+    }
+  }
+
+  private playNext() {
+    const next = this.queue.shift();
+    if (!next) {
+      this.playing = false;
+      if (this.status === "buyer-speaking") this.setStatus("listening");
+      return;
+    }
+    this.playing = true;
+    this.setStatus("buyer-speaking");
+    this.player.src = next;
+    this.player.play().catch(() => this.playNext());
+  }
+
+  private stopBuyer() {
+    this.queue = [];
+    this.player.pause();
+    this.playing = false;
+  }
+
+  private onChunk(pcm: ArrayBuffer, rms: number) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.status === "thinking" || this.status === "connecting") return;
+    const now = performance.now();
+    const loud = rms > SPEECH_RMS;
+
+    if (!this.speaking) {
+      this.preRoll.push(pcm);
+      if (this.preRoll.length > PRE_ROLL_CHUNKS) this.preRoll.shift();
+      if (!loud) return;
+      // You started talking: interrupt the buyer, send the buffered start of your speech
+      this.speaking = true;
+      this.lastLoud = now;
+      if (this.playing) this.stopBuyer();
+      this.setStatus("you-speaking");
+      this.preRoll.forEach((c) => this.ws!.send(c));
+      this.preRoll = [];
+      return;
+    }
+
+    this.ws.send(pcm);
+    if (loud) this.lastLoud = now;
+    if (now - this.lastLoud > SILENCE_MS) {
+      this.speaking = false;
+      this.ws.send(JSON.stringify({ type: "user_done" }));
+      this.setStatus("thinking");
+    }
+  }
+}

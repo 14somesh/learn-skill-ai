@@ -1,0 +1,5 @@
+fastapi>=0.137
+uvicorn[standard]>=0.49
+sarvamai==0.1.52
+python-dotenv>=1.0
+httpx>=0.27
