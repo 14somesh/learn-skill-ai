@@ -13,7 +13,7 @@ Work in order, one task at a time. Keep this checklist current. When Pravin says
 
 - [x] 1. Read the current backend and save the full brief and checklist in `docs/BACKEND.md`.
 - [x] 2. Implement `GET /scenarios`. Support any new scenario JSON file in `backend/scenarios/` without code changes.
-- [ ] 3. Implement `POST /report` using `sarvam-105b`. Validate the model's JSON against the report contract before returning it.
+- [x] 3. Implement `POST /report` using `sarvam-105b`. Validate the model's JSON against the report contract before returning it.
 - [ ] 4. Score trust in the background using Sarvam Prism (`client.decisions.create`, model `sarvam-prism`). Never delay the buyer's reply. Low trust can make the buyer hang up.
 - [ ] 5. Replace batch transcription with Saaras streaming transcription in `codemix` mode.
 - [ ] 6. Stream the buyer's reply and speak it sentence by sentence using `bulbul:v4-flash`.
@@ -80,3 +80,16 @@ The browser sends `{scenario, language, difficulty, history}`. Return a JSON obj
 | `hidden_facts_found` | Count of hidden facts the rep discovered |
 | `hidden_facts_total` | Total count of hidden facts in the scenario |
 | `summary` | Summary of the call |
+
+Send the full, nonempty `history` from the browser. Each turn has a `role` (`user` for the rep or `assistant` for the buyer) and nonblank `content`. A moment's `turn_index` starts at zero and counts both speakers, including the opening line.
+
+The backend requests [structured JSON from Sarvam](https://docs.sarvam.ai/api/token-factory/chat-completions#structured-outputs-with-json_schema) and checks the response locally. It checks stage order, integer scores, outcome, turn bounds and discovery counts against the scenario. It rejects extra fields and direct copies of private facts in feedback. These checks do not verify the model's judgment or reliably detect paraphrases.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 404 | Unknown scenario |
+| 422 | Invalid request, unsupported language or difficulty |
+| 502 | Provider failure, incomplete reply or invalid report |
+| 503 | Report generation is not configured |
+
+Run `.\.venv\Scripts\python.exe test_report.py -v` from `backend/` to exercise the endpoint with fake model responses. The tests cover the three languages, invalid inputs, malformed reports and provider errors. Live scoring has not been tested.

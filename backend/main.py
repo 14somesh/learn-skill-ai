@@ -19,9 +19,14 @@ import wave
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from sarvamai import AsyncSarvamAI
+
+if __package__:
+    from .reports import Report, ReportRequest, generate_report
+else:
+    from reports import Report, ReportRequest, generate_report
 
 load_dotenv()
 
@@ -68,6 +73,20 @@ async def list_scenarios():
         }
         for scenario_id, s in SCENARIOS.items()
     ]
+
+
+@app.post("/report")
+async def report(request: ReportRequest) -> Report:
+    scenario = SCENARIOS.get(request.scenario)
+    if scenario is None:
+        raise HTTPException(404, "Unknown scenario.")
+    if request.language not in scenario["voices"] or request.language not in scenario["opening_line"]:
+        raise HTTPException(422, "Unsupported scenario language.")
+    if request.difficulty not in scenario["difficulty"]:
+        raise HTTPException(422, "Unsupported scenario difficulty.")
+    if client is None:
+        raise HTTPException(503, "Report generation is not configured.")
+    return await generate_report(client, request, scenario)
 
 
 @app.websocket("/ws-ping")
