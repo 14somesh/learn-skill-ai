@@ -1,0 +1,92 @@
+# Frontend brief and checklist
+
+Owner: Somesh (frontend). Teammate: Pravin (backend).
+When told "continue": read this file and do the next unchecked task.
+
+## Project
+
+A web app to practise sales calls by voice with an AI buyer (Sarvam AI), in Hindi, Marathi and English.
+
+- **Deadline:** 29 Dec 2026, end of day IST. Features finished by 28 Dec night.
+- **Live frontend:** https://learn-skill-ai-web.vercel.app
+- **Live backend:** https://learn-skill-ai.vercel.app
+
+## Rules
+
+- Work only inside this repo. Edit only `frontend/`, `docs/FRONTEND.md` and `README.md`. `backend/` belongs to Pravin.
+- Never read, print or commit `.env` files or API keys. No Sarvam API calls until Somesh says "go".
+- Read the current code and `frontend/AGENTS.md` before writing anything.
+- One task at a time. After each: build, say how to check it, `git pull --rebase`, show `git status`, and wait for "yes" before commit and push.
+- Ask when something is unclear. Don't add features that aren't listed.
+
+## Shared contract
+
+Don't change without telling Somesh; Pravin has the same one.
+
+### WebSocket `/ws`
+
+Browser sends:
+
+- `{type:"start", scenario, language, difficulty, history?, trust?}`
+- binary 16 kHz 16-bit mono PCM
+- `{type:"user_done"}`
+- `{type:"end"}`
+
+Server sends:
+
+- `ready`
+- `transcript {final, text}`
+- `buyer_text {text}`
+- `buyer_audio {format, audio}` (audio is base64)
+- `state {history: [{role, content}]}`
+- `trust {value: 0-100, delta, reason}`
+- `hangup`
+- `error {message}`
+
+Trust starts at 40. If history is sent, the server sends only `ready` (no opening line).
+
+### `GET /scenarios`
+
+`[{id, title, product, rep_goal, buyer: {name, role, situation}, languages}]`
+
+### `POST /report`
+
+Request: `{scenario, language, difficulty, history}`
+
+Response:
+
+```
+{
+  score: 0-100,
+  outcome: "demo_booked" | "not_booked" | "hung_up",
+  stages: [{name, score: 0-10, feedback}],   // Opening, Discovery, Pitch, Objections, Close
+  moments: [{turn_index, problem, better_line}],
+  hidden_facts_found, hidden_facts_total,
+  summary
+}
+```
+
+`demo_booked` means the scenario goal was met. `turn_index` is the position in history.
+
+## Tasks, in order
+
+If time runs short, never drop the live call, trust meter, report or retry.
+
+- [x] 1. Save this brief and a task checklist in `docs/FRONTEND.md`. Keep it updated.
+- [ ] 2. Mock mode (`NEXT_PUBLIC_MOCK=1`): fake call, scenarios and report following the contract, so everything works without the backend or credits.
+- [ ] 3. Design system and landing page: distinctive, clean, works on mobile.
+- [ ] 4. Situation picker (with language and difficulty) and pre-call brief.
+- [ ] 5. Live call screen: buyer, call status, transcript, timer, trust meter, hang-up, end call.
+- [ ] 6. Report screen.
+- [ ] 7. "Retry from here": start again with history cut before that turn and the trust value at that point, then show before and after.
+- [ ] 8. Reconnect at about 4 minutes, between turns, sending history and trust. Start listening after `ready` when history was sent. Add a push-to-talk backup.
+- [ ] 9. Error states: mic blocked, backend down, connection lost.
+- [ ] 10. README and a demo video script.
+
+## Where the code stands (26 Dec 2026)
+
+- `frontend/app/page.tsx`: one test screen for a single live call with a hard-coded scenario.
+- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It does not handle `ready` or `trust`, and sends no `trust`.
+- `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.
+- Backend URL comes from `NEXT_PUBLIC_BACKEND_WS` (default `ws://localhost:8000/ws`).
+- The repo's `backend/` does not yet have `/scenarios`, `/report` or `trust` messages, so those come from mock mode until it does.
