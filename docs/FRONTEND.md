@@ -79,7 +79,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - [x] 5. Live call screen: buyer, call status, transcript, timer, trust meter, hang-up, end call.
 - [x] 6. Report screen.
 - [x] 7. "Retry from here": start again with history cut before that turn and the trust value at that point, then show before and after.
-- [ ] 8. Reconnect at about 4 minutes, between turns, sending history and trust. Start listening after `ready` when history was sent. Add a push-to-talk backup.
+- [x] 8. Reconnect at about 4 minutes, between turns, sending history and trust. Start listening after `ready` when history was sent. Add a push-to-talk backup.
 - [ ] 9. Error states: mic blocked, backend down, connection lost.
 - [ ] 10. README and a demo video script.
 
@@ -87,7 +87,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 
 - `frontend/app/page.tsx`: landing page. `app/practice/page.tsx`: situation picker and pre-call brief. `components/CallScreen.tsx`: live call screen (buyer, status, timer, trust meter, transcript, hang-up). `components/ReportScreen.tsx`: report after the call.
 - Design system: tokens and `.display`, `.btn`, `.btn-primary`, `.on-ink` in `app/globals.css` (yellow `sign`, navy `ink`, `go`/`stop` for trust and call actions). Font: Anek Devanagari. Light theme only.
-- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It handles `ready`, `trust` and `hangup`, and sends `history` and `trust` on retry.
+- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It handles `ready`, `trust` and `hangup`, and sends `history` and `trust` on retry and on the 4-minute reconnect (`RECONNECT_MS`). Hold to talk is the backup for noisy rooms.
 - `frontend/lib/api.ts`: `getScenarios()`, `getReport()`, `BACKEND_WS` and the `MOCK` flag. Screens should use these.
 - `frontend/lib/mock.ts`: fake `/ws`, scenarios and report. Buyer audio is a beep, your transcript is scripted. The 6th turn triggers `hangup`.
 - `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.

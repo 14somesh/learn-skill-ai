@@ -32,6 +32,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const [report, setReport] = useState<Report>();
   const [showReport, setShowReport] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [pushToTalk, setPushToTalk] = useState(false);
   const [before, setBefore] = useState<Before>(); // the attempt being retried
   const call = useRef<CallClient | null>(null);
   const trustAt = useRef<Record<number, number>>({}); // trust going into each of your turns
@@ -77,6 +78,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       difficulty,
       history,
       trust: startTrust,
+      pushToTalk,
       onRepTurn: (index, value) => (trustAt.current[index] = value),
       onStatus: setStatus,
       onTranscript: (t) => setTurns([...t]),
@@ -132,7 +134,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
         </div>
 
         <p className="mt-5 text-xl font-bold text-sign" aria-live="polite">
-          {hungUp ? `${name} hung up` : STATUS_TEXT[status]}
+          {hungUp ? `${name} hung up` : pushToTalk && status === "listening" ? "Your turn: hold the button and speak" : STATUS_TEXT[status]}
         </p>
 
         <div className="mt-5 flex justify-between font-semibold">
@@ -168,7 +170,43 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
 
       <div className="flex flex-wrap justify-center gap-3 border-t border-line py-4">
         {live ? (
-          <button type="button" className="btn bg-stop text-paper" onClick={() => call.current?.stop()}>End call</button>
+          <>
+            {pushToTalk && !hungUp && (
+              <button
+                type="button"
+                className="btn btn-primary touch-none select-none"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  call.current?.startTalking();
+                }}
+                onPointerUp={() => call.current?.stopTalking()}
+                onPointerCancel={() => call.current?.stopTalking()}
+                onKeyDown={(e) => {
+                  if (!e.repeat && (e.key === " " || e.key === "Enter")) call.current?.startTalking();
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === " " || e.key === "Enter") call.current?.stopTalking();
+                }}
+                onBlur={() => call.current?.stopTalking()}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {status === "you-speaking" ? "Release to send" : "Hold to talk"}
+              </button>
+            )}
+            <button type="button" className="btn bg-stop text-paper" onClick={() => call.current?.stop()}>End call</button>
+            <label className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2">
+              <input
+                type="checkbox"
+                className="size-5 accent-ink"
+                checked={pushToTalk}
+                onChange={(e) => {
+                  setPushToTalk(e.target.checked);
+                  call.current?.setPushToTalk(e.target.checked);
+                }}
+              />
+              Noisy room? Use hold to talk
+            </label>
+          </>
         ) : (
           <>
             {status === "ended" && turns.slice(before?.cut ?? 0).some((t) => t.role === "user") && (

@@ -14,6 +14,7 @@ type Options = {
   difficulty: string;
   history?: Turn[]; // set when retrying: the buyer carries on from here
   trust: number;
+  pushToTalk: boolean;
   onStatus: (s: CallStatus) => void;
   onTranscript: (turns: Turn[]) => void;
   onError: (msg: string) => void;
@@ -26,6 +27,9 @@ type Options = {
 const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
 const SILENCE_MS = 900; // this much quiet ends your turn
 const PRE_ROLL_CHUNKS = 3; // keep ~300 ms before speech starts so the first word isn't cut
+const RECONNECT_MS = 4 * 60 * 1000; // the host cuts long connections, so move to a fresh one before that
+const RETRY_MS = 10_000; // if that fails, wait this long before trying again
+const MIN_HOLD_MS = 300; // a shorter hold is a mis-tap; the backend ignores clips that short
 
 export class CallClient {
   private ws?: WebSocket;
@@ -37,6 +41,9 @@ export class CallClient {
   private playing = false;
   private speaking = false;
   private lastLoud = 0;
+  private talkingSince = 0;
+  private reconnectAt = 0;
+  private pushToTalk: boolean;
   private preRoll: ArrayBuffer[] = [];
   private status: CallStatus = "idle";
   private hungUp = false;
@@ -47,6 +54,7 @@ export class CallClient {
   constructor(private o: Options) {
     this.history = o.history ?? [];
     this.trust = o.trust;
+    this.pushToTalk = o.pushToTalk;
     this.player.onended = () => this.playNext();
   }
 
@@ -65,20 +73,67 @@ export class CallClient {
     this.node.port.onmessage = (e) => this.onChunk(e.data.pcm, e.data.rms);
     src.connect(this.node);
 
-    this.ws = MOCK ? (new MockSocket() as unknown as WebSocket) : new WebSocket(this.o.url);
-    this.ws.onopen = () =>
-      this.ws!.send(JSON.stringify({
+    this.ws = this.connect();
+    this.reconnectAt = performance.now() + RECONNECT_MS;
+  }
+
+  // Opens a socket that starts from the current history. It is either this.ws or its replacement.
+  private connect(): WebSocket {
+    const ws = MOCK ? (new MockSocket() as unknown as WebSocket) : new WebSocket(this.o.url);
+    const sent = this.history.length;
+    ws.onopen = () =>
+      ws.send(JSON.stringify({
         type: "start",
         scenario: this.o.scenario,
         language: this.o.language,
         difficulty: this.o.difficulty,
-        history: this.history,
+        history: this.history.slice(0, sent),
         trust: this.trust,
       }));
-    this.ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
-    this.ws.onerror = () => this.o.onError("Could not reach the backend. Is it running?");
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (ws === this.ws) this.onMessage(m);
+      else if (m.type === "ready") this.takeOver(ws, sent);
+    };
+    // A replacement that fails is ignored: the current call carries on and we try again
+    ws.onerror = () => { if (ws === this.ws) this.o.onError("Could not reach the backend. Is it running?"); };
     // After a hang-up the goodbye is still playing, so let it finish
-    this.ws.onclose = () => { if (!this.hungUp) this.stop(); };
+    ws.onclose = () => { if (ws === this.ws && !this.hungUp) this.stop(); };
+    return ws;
+  }
+
+  // Swaps in the replacement socket, unless a turn started while it was connecting
+  private takeOver(next: WebSocket, sent: number) {
+    const idle = !this.stopped && this.status === "listening" && !this.speaking && this.history.length === sent;
+    if (!idle) return next.close();
+    const old = this.ws!;
+    this.ws = next;
+    this.reconnectAt = performance.now() + RECONNECT_MS;
+    old.send(JSON.stringify({ type: "end" }));
+    old.close();
+  }
+
+  setPushToTalk(on: boolean) {
+    if (this.speaking) this.endTurn();
+    this.pushToTalk = on;
+  }
+
+  // The talk button was pressed
+  startTalking() {
+    if (!this.pushToTalk || this.speaking || this.hungUp || this.ws?.readyState !== WebSocket.OPEN) return;
+    if (this.status === "thinking" || this.status === "connecting") return;
+    this.beginTurn();
+  }
+
+  // The talk button was released
+  stopTalking() {
+    if (!this.pushToTalk || !this.speaking) return;
+    if (performance.now() - this.talkingSince < MIN_HOLD_MS) {
+      this.speaking = false;
+      this.setStatus("listening");
+      return;
+    }
+    this.endTurn();
   }
 
   stop() {
@@ -161,29 +216,40 @@ export class CallClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     if (this.status === "thinking" || this.status === "connecting") return;
     const now = performance.now();
-    const loud = rms > SPEECH_RMS;
+    const loud = !this.pushToTalk && rms > SPEECH_RMS;
+
+    // Between turns: time to move to a fresh connection
+    if (now > this.reconnectAt && this.status === "listening" && !this.speaking && !loud) {
+      this.reconnectAt = now + RETRY_MS;
+      this.connect();
+    }
 
     if (!this.speaking) {
       this.preRoll.push(pcm);
       if (this.preRoll.length > PRE_ROLL_CHUNKS) this.preRoll.shift();
-      if (!loud) return;
-      // You started talking: interrupt the buyer, send the buffered start of your speech
-      this.speaking = true;
-      this.lastLoud = now;
-      if (this.playing) this.stopBuyer();
-      this.setStatus("you-speaking");
-      this.preRoll.forEach((c) => this.ws!.send(c));
-      this.preRoll = [];
+      if (loud) this.beginTurn();
       return;
     }
 
     this.ws.send(pcm);
     if (loud) this.lastLoud = now;
-    if (now - this.lastLoud > SILENCE_MS) {
-      this.speaking = false;
-      this.ws.send(JSON.stringify({ type: "user_done" }));
-      this.setStatus("thinking");
-      this.o.onRepTurn(this.history.length, this.trust);
-    }
+    if (!this.pushToTalk && now - this.lastLoud > SILENCE_MS) this.endTurn();
+  }
+
+  // You started talking: interrupt the buyer, send the buffered start of your speech
+  private beginTurn() {
+    this.speaking = true;
+    this.lastLoud = this.talkingSince = performance.now();
+    if (this.playing) this.stopBuyer();
+    this.setStatus("you-speaking");
+    this.preRoll.forEach((c) => this.ws!.send(c));
+    this.preRoll = [];
+  }
+
+  private endTurn() {
+    this.speaking = false;
+    this.ws!.send(JSON.stringify({ type: "user_done" }));
+    this.setStatus("thinking");
+    this.o.onRepTurn(this.history.length, this.trust);
   }
 }
