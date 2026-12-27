@@ -71,7 +71,7 @@ export class CallClient {
     this.ws?.close();
     this.stopBuyer();
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.ctx?.close();
+    this.ctx?.close().catch(() => {}); // already closed if stop() ran before
     this.setStatus("ended");
   }
 

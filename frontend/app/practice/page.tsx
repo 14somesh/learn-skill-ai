@@ -1,87 +1,139 @@
 "use client";
 
-// Test screen for today: one live call with the AI buyer.
-// The real designed screens come on Sunday; this only proves the voice loop works.
-import { useRef, useState } from "react";
-import { BACKEND_WS } from "@/lib/api";
-import { CallClient, CallStatus, Turn } from "@/lib/callClient";
+// Practice flow: pick a situation, read the pre-call brief, then make the call.
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import CallScreen from "@/components/CallScreen";
+import { getScenarios, Scenario } from "@/lib/api";
 
-const STATUS_TEXT: Record<CallStatus, string> = {
-  idle: "Ready",
-  connecting: "Connecting…",
-  "buyer-speaking": "Buyer is speaking",
-  listening: "Your turn: speak",
-  "you-speaking": "Listening to you…",
-  thinking: "Buyer is thinking…",
-  ended: "Call ended",
-};
+const LANGUAGES: Record<string, string> = { "hi-IN": "हिन्दी", "mr-IN": "मराठी", "en-IN": "English" };
 
-export default function Home() {
+const DIFFICULTIES = [
+  { id: "friendly", label: "Friendly", detail: "Has time and hears you out." },
+  { id: "busy", label: "Busy", detail: "Short on time. Get to the point." },
+  { id: "tough", label: "Tough", detail: "Doubts you and pushes back." },
+];
+
+const CHOICE =
+  "flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-line p-4 has-checked:border-ink has-checked:bg-sign/25";
+
+export default function Practice() {
+  const [scenarios, setScenarios] = useState<Scenario[]>();
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [scenarioId, setScenarioId] = useState("");
   const [language, setLanguage] = useState("hi-IN");
   const [difficulty, setDifficulty] = useState("busy");
-  const [status, setStatus] = useState<CallStatus>("idle");
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [error, setError] = useState("");
-  const call = useRef<CallClient | null>(null);
-  const live = status !== "idle" && status !== "ended";
+  const [step, setStep] = useState<"pick" | "brief" | "call">("pick");
 
-  async function startCall() {
-    setError("");
-    setTurns([]);
-    call.current = new CallClient({
-      url: BACKEND_WS,
-      scenario: "tabletap_cold_call",
-      language,
-      difficulty,
-      onStatus: setStatus,
-      onTranscript: (t) => setTurns([...t]),
-      onError: setError,
-    });
-    try {
-      await call.current.start();
-    } catch {
-      setError("Microphone blocked. Allow mic access and try again.");
-      setStatus("idle");
-    }
+  useEffect(() => {
+    getScenarios().then(setScenarios, () => setLoadError("Could not load the situations. Check that the backend is running."));
+  }, [attempt]);
+
+  const scenario = scenarios?.find((s) => s.id === scenarioId) ?? scenarios?.[0];
+  // Not every situation has to offer every language
+  const spoken = scenario?.languages.includes(language) ? language : (scenario?.languages[0] ?? language);
+
+  if (scenario && step === "call") {
+    return <CallScreen scenario={scenario} language={spoken} difficulty={difficulty} onBack={() => setStep("brief")} />;
   }
 
   return (
-    <main className="mx-auto max-w-2xl p-8 font-sans">
-      <h1 className="text-2xl font-semibold">Practice call: TableTap cold call</h1>
-      <p className="mt-1 text-sm text-gray-500">
-        You sell TableTap restaurant software to Rajesh Patil. Goal: book a 20-minute demo.
-      </p>
+    <main className="mx-auto max-w-2xl px-5 py-8 sm:px-8">
+      <Link href="/" className="text-xl font-extrabold">Learn Skill AI</Link>
 
-      <div className="mt-6 flex gap-3">
-        <select className="rounded border px-3 py-2" value={language} disabled={live} onChange={(e) => setLanguage(e.target.value)}>
-          <option value="hi-IN">Hindi</option>
-          <option value="mr-IN">Marathi</option>
-          <option value="en-IN">English</option>
-        </select>
-        <select className="rounded border px-3 py-2" value={difficulty} disabled={live} onChange={(e) => setDifficulty(e.target.value)}>
-          <option value="friendly">Friendly</option>
-          <option value="busy">Busy</option>
-          <option value="tough">Tough</option>
-        </select>
-        {live ? (
-          <button className="rounded bg-red-600 px-4 py-2 text-white" onClick={() => call.current?.stop()}>End call</button>
-        ) : (
-          <button className="rounded bg-black px-4 py-2 text-white" onClick={startCall}>Start call</button>
-        )}
-      </div>
+      {!scenario ? (
+        <div className="mt-10" aria-live="polite">
+          {loadError ? (
+            <>
+              <p className="text-lg text-stop">{loadError}</p>
+              <button type="button" className="btn btn-primary mt-4" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>
+                Try again
+              </button>
+            </>
+          ) : (
+            <p className="text-lg">{scenarios ? "There are no situations to practise yet." : "Loading situations…"}</p>
+          )}
+        </div>
+      ) : step === "pick" ? (
+        <form onSubmit={(e) => { e.preventDefault(); setStep("brief"); window.scrollTo(0, 0); }}>
+          <h1 className="display mt-8 text-5xl sm:text-6xl">Choose your call</h1>
 
-      <p className="mt-4 font-medium">{STATUS_TEXT[status]}</p>
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+          <fieldset className="mt-8">
+            <legend className="text-xl font-bold">Situation</legend>
+            <div className="mt-3 grid gap-3">
+              {scenarios!.map((s) => (
+                <label key={s.id} className={CHOICE}>
+                  <input type="radio" name="scenario" className="mt-1.5 accent-ink" checked={s === scenario} onChange={() => setScenarioId(s.id)} />
+                  <span>
+                    <span className="block text-lg font-semibold">{s.title}</span>
+                    <span className="block text-muted">{s.buyer.name}, {s.buyer.role}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-      <div className="mt-6 space-y-3">
-        {turns.map((t, i) => (
-          <div key={i} className={t.role === "user" ? "text-right" : ""}>
-            <span className={`inline-block rounded-lg px-3 py-2 ${t.role === "user" ? "bg-blue-100" : "bg-gray-100"}`}>
-              <b>{t.role === "user" ? "You" : "Rajesh"}:</b> {t.content}
-            </span>
+          <fieldset className="mt-8">
+            <legend className="text-xl font-bold">Language</legend>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {scenario.languages.map((code) => (
+                <label key={code} lang={code} className={CHOICE}>
+                  <input type="radio" name="language" className="mt-1.5 accent-ink" checked={code === spoken} onChange={() => setLanguage(code)} />
+                  <span className="font-semibold">{LANGUAGES[code] ?? code}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="mt-8">
+            <legend className="text-xl font-bold">Buyer’s mood</legend>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {DIFFICULTIES.map((d) => (
+                <label key={d.id} className={CHOICE}>
+                  <input type="radio" name="difficulty" className="mt-1.5 accent-ink" checked={d.id === difficulty} onChange={() => setDifficulty(d.id)} />
+                  <span>
+                    <span className="block font-semibold">{d.label}</span>
+                    <span className="block text-muted">{d.detail}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <button type="submit" className="btn btn-primary mt-10 w-full sm:w-auto">Read the brief</button>
+        </form>
+      ) : (
+        <>
+          <h1 className="display mt-8 text-5xl sm:text-6xl">Before you call</h1>
+          <p className="mt-3 text-muted">
+            {scenario.title} · <span lang={spoken}>{LANGUAGES[spoken] ?? spoken}</span> ·{" "}
+            {DIFFICULTIES.find((d) => d.id === difficulty)?.label} buyer
+          </p>
+
+          <section className="mt-8 rounded-2xl bg-sign p-5">
+            <h2 className="text-xl font-bold">Your goal</h2>
+            <p className="mt-1 text-lg">{scenario.rep_goal}</p>
+          </section>
+
+          <section className="mt-6 border-t border-line pt-6">
+            <h2 className="text-xl font-bold">Who you are calling</h2>
+            <p className="mt-1 text-lg">{scenario.buyer.name}, {scenario.buyer.role}</p>
+            <p className="mt-1 text-muted">{scenario.buyer.situation}</p>
+          </section>
+
+          <section className="mt-6 border-t border-line pt-6">
+            <h2 className="text-xl font-bold">What you are selling</h2>
+            <p className="mt-1 text-lg">{scenario.product.name}: {scenario.product.what_it_does}</p>
+            <p className="mt-1 text-muted">Price: {scenario.product.price}</p>
+          </section>
+
+          <div className="mt-10 flex flex-wrap gap-3">
+            <button type="button" className="btn btn-primary" onClick={() => setStep("call")}>Go to the call</button>
+            <button type="button" className="btn border-2 border-ink" onClick={() => setStep("pick")}>Change choices</button>
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </main>
   );
 }
