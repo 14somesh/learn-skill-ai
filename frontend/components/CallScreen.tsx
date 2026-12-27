@@ -2,7 +2,8 @@
 
 // Live call: the buyer, call status, timer, trust meter and transcript.
 import { useEffect, useRef, useState } from "react";
-import { BACKEND_WS, Scenario } from "@/lib/api";
+import ReportScreen from "@/components/ReportScreen";
+import { BACKEND_WS, getReport, Report, Scenario } from "@/lib/api";
 import { CallClient, CallStatus, Trust, Turn } from "@/lib/callClient";
 
 type Props = { scenario: Scenario; language: string; difficulty: string; onBack: () => void };
@@ -28,6 +29,9 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const [hungUp, setHungUp] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
+  const [report, setReport] = useState<Report>();
+  const [showReport, setShowReport] = useState(false);
+  const [writing, setWriting] = useState(false);
   const call = useRef<CallClient | null>(null);
   const lastTurn = useRef<HTMLLIElement>(null);
   const live = status !== "idle" && status !== "ended";
@@ -57,6 +61,8 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     setTrust(START_TRUST);
     setHungUp(false);
     setSeconds(0);
+    setReport(undefined);
+    setShowReport(false);
     call.current = new CallClient({
       url: BACKEND_WS,
       scenario: scenario.id,
@@ -75,6 +81,29 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       setError("Microphone blocked. Allow mic access and try again.");
       setStatus("idle");
     }
+  }
+
+  async function openReport() {
+    setError("");
+    if (!report) {
+      setWriting(true);
+      try {
+        setReport(await getReport({ scenario: scenario.id, language, difficulty, history: turns }));
+      } catch (e) {
+        // fetch throws TypeError when the backend can't be reached at all
+        setError(e instanceof TypeError || !(e instanceof Error) ? "Could not reach the backend. Try again." : e.message);
+        return;
+      } finally {
+        setWriting(false);
+      }
+    }
+    setShowReport(true);
+  }
+
+  if (report && showReport) {
+    return (
+      <ReportScreen report={report} turns={turns} language={language} buyerName={name} onCallAgain={startCall} onBack={() => setShowReport(false)} />
+    );
   }
 
   return (
@@ -128,7 +157,14 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           <button type="button" className="btn bg-stop text-paper" onClick={() => call.current?.stop()}>End call</button>
         ) : (
           <>
-            <button type="button" className="btn btn-primary" onClick={startCall}>{status === "ended" ? "Call again" : "Start call"}</button>
+            {status === "ended" && turns.some((t) => t.role === "user") && (
+              <button type="button" className="btn btn-primary" onClick={openReport} disabled={writing}>
+                {writing ? "Writing your report…" : "See your report"}
+              </button>
+            )}
+            <button type="button" className={`btn ${status === "ended" ? "border-2 border-ink" : "btn-primary"}`} onClick={startCall} disabled={writing}>
+              {status === "ended" ? "Call again" : "Start call"}
+            </button>
             <button type="button" className="btn border-2 border-ink" onClick={onBack}>Back to the brief</button>
           </>
         )}
