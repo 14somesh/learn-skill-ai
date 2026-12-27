@@ -20,6 +20,15 @@ const STATUS_TEXT: Record<CallStatus, string> = {
 
 const START_TRUST: Trust = { value: 40, delta: 0, reason: "" }; // shared contract
 
+// Why the microphone, or the call, could not start
+function startError(e: unknown) {
+  const reason = e instanceof Error ? e.name : "";
+  if (reason === "NotAllowedError") return "Microphone blocked. Allow mic access in your browser, then try again.";
+  if (reason === "NotFoundError") return "No microphone found. Plug one in, then try again.";
+  if (reason === "NotReadableError") return "Another app is using your microphone. Close it, then try again.";
+  return "Could not start the call. Check your connection, and use a recent browser over https.";
+}
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function CallScreen({ scenario, language, difficulty, onBack }: Props) {
@@ -27,6 +36,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const [turns, setTurns] = useState<Turn[]>([]);
   const [trust, setTrust] = useState(START_TRUST);
   const [hungUp, setHungUp] = useState(false);
+  const [lost, setLost] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
   const [report, setReport] = useState<Report>();
@@ -49,8 +59,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
 
   useEffect(() => {
     if (!connected) return;
-    const from = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - from) / 1000)), 250);
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [connected]);
 
@@ -58,17 +67,19 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     lastTurn.current?.scrollIntoView({ block: "nearest" });
   }, [turns]);
 
-  // With `from`, the call carries on from that point in the last one
-  async function startCall(from?: Before) {
-    const history = from ? turns.slice(0, from.cut) : [];
-    const startTrust = from ? (trustAt.current[from.cut] ?? trust.value) : START_TRUST.value;
-    if (!from) trustAt.current = {};
+  // `keep` turns of the last call are carried over: up to a retried moment, or all of them to resume
+  async function startCall(keep = 0, from?: Before) {
+    const history = turns.slice(0, keep);
+    const retrying = keep < turns.length;
+    const startTrust = !keep ? START_TRUST.value : retrying ? (trustAt.current[keep] ?? trust.value) : trust.value;
+    if (!keep) trustAt.current = {};
+    if (!keep || retrying) setSeconds(0);
     setBefore(from);
+    setLost(false);
     setError("");
     setTurns(history);
-    setTrust({ value: startTrust, delta: 0, reason: from ? "Retrying from here" : "" });
+    setTrust({ value: startTrust, delta: 0, reason: !keep ? "" : retrying ? "Retrying from here" : "Call resumed" });
     setHungUp(false);
-    setSeconds(0);
     setReport(undefined);
     setShowReport(false);
     call.current = new CallClient({
@@ -79,7 +90,11 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       history,
       trust: startTrust,
       pushToTalk,
-      onRepTurn: (index, value) => (trustAt.current[index] = value),
+      onRepTurn: (index, value) => {
+        trustAt.current[index] = value;
+        setError(""); // an earlier turn's error no longer applies
+      },
+      onLost: () => setLost(true),
       onStatus: setStatus,
       onTranscript: (t) => setTurns([...t]),
       onTrust: setTrust,
@@ -88,9 +103,9 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     });
     try {
       await call.current.start();
-    } catch {
+    } catch (e) {
       call.current.stop();
-      setError("Microphone blocked. Allow mic access and try again.");
+      setError(startError(e));
       setStatus("idle");
     }
   }
@@ -113,7 +128,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   }
 
   function retry(cut: number) {
-    startCall({ cut, score: report!.score, trust: trust.value, line: turns[cut]?.content });
+    startCall(cut, { cut, score: report!.score, trust: trust.value, line: turns[cut]?.content });
   }
 
   if (report && showReport) {
@@ -134,7 +149,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
         </div>
 
         <p className="mt-5 text-xl font-bold text-sign" aria-live="polite">
-          {hungUp ? `${name} hung up` : pushToTalk && status === "listening" ? "Your turn: hold the button and speak" : STATUS_TEXT[status]}
+          {hungUp ? `${name} hung up` : lost ? "Connection lost" : pushToTalk && status === "listening" ? "Your turn: hold the button and speak" : STATUS_TEXT[status]}
         </p>
 
         <div className="mt-5 flex justify-between font-semibold">
@@ -155,7 +170,11 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       </div>
 
       <p className="mt-4 rounded-2xl bg-sign/25 p-4"><b>Your goal:</b> {scenario.rep_goal}</p>
-      {error && <p className="mt-4 font-semibold text-stop" role="alert">{error}</p>}
+      {(error || lost) && (
+        <p className="mt-4 font-semibold text-stop" role="alert">
+          {error || (turns.length ? "The connection dropped. Your call so far is saved." : "Could not reach the buyer. Check your internet, then try again.")}
+        </p>
+      )}
 
       <ol tabIndex={0} className="mt-4 min-h-40 flex-1 space-y-3 overflow-y-auto" aria-label="Transcript" aria-live="polite">
         {turns.map((t, i) => (
@@ -209,13 +228,18 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           </>
         ) : (
           <>
+            {lost && turns.length > 0 && (
+              <button type="button" className="btn btn-primary" onClick={() => startCall(turns.length, before)} disabled={writing}>
+                Resume call
+              </button>
+            )}
             {status === "ended" && turns.slice(before?.cut ?? 0).some((t) => t.role === "user") && (
-              <button type="button" className="btn btn-primary" onClick={openReport} disabled={writing}>
+              <button type="button" className={`btn ${lost ? "border-2 border-ink" : "btn-primary"}`} onClick={openReport} disabled={writing}>
                 {writing ? "Writing your report…" : "See your report"}
               </button>
             )}
-            <button type="button" className={`btn ${status === "ended" ? "border-2 border-ink" : "btn-primary"}`} onClick={() => startCall()} disabled={writing}>
-              {status === "ended" ? "Call again" : "Start call"}
+            <button type="button" className={`btn ${status === "ended" ? "border-2 border-ink" : "btn-primary"}`} onClick={() => (status === "idle" ? startCall(turns.length, before) : startCall())} disabled={writing}>
+              {status === "ended" ? (lost && !turns.length ? "Try again" : "Call again") : "Start call"}
             </button>
             <button type="button" className="btn border-2 border-ink" onClick={onBack}>Back to the brief</button>
           </>

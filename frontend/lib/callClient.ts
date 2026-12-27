@@ -20,6 +20,7 @@ type Options = {
   onError: (msg: string) => void;
   onTrust: (trust: Trust) => void;
   onHangup: () => void;
+  onLost: () => void; // the connection failed; the call can be resumed from its history
   // Fired as you finish speaking: where your turn sits in history, and the trust going into it
   onRepTurn: (index: number, trust: number) => void;
 };
@@ -30,6 +31,7 @@ const PRE_ROLL_CHUNKS = 3; // keep ~300 ms before speech starts so the first wor
 const RECONNECT_MS = 4 * 60 * 1000; // the host cuts long connections, so move to a fresh one before that
 const RETRY_MS = 10_000; // if that fails, wait this long before trying again
 const MIN_HOLD_MS = 300; // a shorter hold is a mis-tap; the backend ignores clips that short
+const REPLY_TIMEOUT_MS = 30_000; // no answer for this long means the connection is dead
 
 export class CallClient {
   private ws?: WebSocket;
@@ -43,6 +45,7 @@ export class CallClient {
   private lastLoud = 0;
   private talkingSince = 0;
   private reconnectAt = 0;
+  private watchdog?: ReturnType<typeof setTimeout>;
   private pushToTalk: boolean;
   private preRoll: ArrayBuffer[] = [];
   private status: CallStatus = "idle";
@@ -73,7 +76,13 @@ export class CallClient {
     this.node.port.onmessage = (e) => this.onChunk(e.data.pcm, e.data.rms);
     src.connect(this.node);
 
+    this.stream.getAudioTracks()[0].onended = () => {
+      this.o.onError("The microphone stopped working. Check it, then call again.");
+      this.stop();
+    };
+    window.addEventListener("offline", this.drop);
     this.ws = this.connect();
+    this.expectReply();
     this.reconnectAt = performance.now() + RECONNECT_MS;
   }
 
@@ -96,9 +105,7 @@ export class CallClient {
       else if (m.type === "ready") this.takeOver(ws, sent);
     };
     // A replacement that fails is ignored: the current call carries on and we try again
-    ws.onerror = () => { if (ws === this.ws) this.o.onError("Could not reach the backend. Is it running?"); };
-    // After a hang-up the goodbye is still playing, so let it finish
-    ws.onclose = () => { if (ws === this.ws && !this.hungUp) this.stop(); };
+    ws.onclose = () => { if (ws === this.ws) this.drop(); };
     return ws;
   }
 
@@ -139,6 +146,8 @@ export class CallClient {
   stop() {
     if (this.stopped) return;
     this.stopped = true;
+    clearTimeout(this.watchdog);
+    window.removeEventListener("offline", this.drop);
     try { this.ws?.send(JSON.stringify({ type: "end" })); } catch {}
     this.ws?.close();
     this.stopBuyer();
@@ -147,12 +156,24 @@ export class CallClient {
     this.setStatus("ended");
   }
 
+  // The connection failed. After a hang-up that is expected, and the goodbye finishes playing.
+  private drop = () => {
+    if (this.stopped || this.hungUp) return;
+    this.o.onLost();
+    this.stop();
+  };
+
+  private expectReply() {
+    this.watchdog = setTimeout(this.drop, REPLY_TIMEOUT_MS);
+  }
+
   private releaseMic() {
     if (this.node) this.node.port.onmessage = null;
     this.stream?.getTracks().forEach((t) => t.stop());
   }
 
   private setStatus(s: CallStatus) {
+    clearTimeout(this.watchdog); // any change of status shows the call is moving
     this.status = s;
     this.o.onStatus(s);
   }
@@ -250,6 +271,7 @@ export class CallClient {
     this.speaking = false;
     this.ws!.send(JSON.stringify({ type: "user_done" }));
     this.setStatus("thinking");
+    this.expectReply();
     this.o.onRepTurn(this.history.length, this.trust);
   }
 }
