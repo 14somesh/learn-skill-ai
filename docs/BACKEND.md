@@ -9,15 +9,15 @@ Pravin owns the FastAPI backend. Somesh owns the frontend. The app lets sales re
 
 ## Task checklist
 
-Work in order, one task at a time. Keep this checklist current. When Pravin says **continue**, read this file and do the first unchecked task.
+Work in order, one task at a time. Keep this checklist current. Wait for Pravin's confirmation after each task. When Pravin says **continue**, read this file and do the first unchecked task.
 
 - [x] 1. Read the current backend and save the full brief and checklist in `docs/BACKEND.md`.
 - [x] 2. Implement `GET /scenarios`. Support any new scenario JSON file in `backend/scenarios/` without code changes.
 - [x] 3. Implement `POST /report` using `sarvam-105b`. Validate the model's JSON against the report contract before returning it.
-- [ ] 4. Score trust in the background using Sarvam Prism (`client.decisions.create`, model `sarvam-prism`). Never delay the buyer's reply. Low trust can make the buyer hang up.
-- [ ] 5. Replace batch transcription with Saaras streaming transcription in `codemix` mode.
-- [ ] 6. Stream the buyer's reply and speak it sentence by sentence using `bulbul:v4-flash`.
-- [ ] 7. Add timeouts, one retry, clear error messages and tests covering all of the above.
+- [x] 4. Score trust in the background using Sarvam Prism (`client.decisions.create`, model `sarvam-prism`). Never delay the buyer's reply. Low trust can make the buyer hang up.
+- [x] 5. Replace batch transcription with Saaras streaming transcription in `codemix` mode.
+- [x] 6. Stream the buyer's reply and speak it sentence by sentence using `bulbul:v4-flash`.
+- [x] 7. Add timeouts, one retry, clear error messages and tests covering all of the above.
 
 ## Working agreement
 
@@ -25,7 +25,7 @@ Work in order, one task at a time. Keep this checklist current. When Pravin says
 - Never read, print or commit environment files (`.env`) or API keys. Make no Sarvam API calls until Pravin explicitly says **go**. Use fakes as in `backend/test_call_flow.py`.
 - Read the current code first. Before implementing a Sarvam feature, check both [Sarvam documentation](https://docs.sarvam.ai/) and the installed `sarvamai==0.1.52` package. Verify method names and signatures.
 - Ask Pravin when anything is unclear. Only implement listed features. Tell Pravin before changing the shared contract below. Somesh has the same contract.
-- After each task, update this file, run tests, run `git pull --rebase`, then show `git status`. Wait for Pravin's **yes** before committing and pushing. Approval to commit and push is separate from permission to call Sarvam.
+- After each task, update this file, run tests, run `git pull --rebase`, then show `git status`. Keep the remaining work local. Do not commit or push. Confirmation to start the next task does not authorize a push or a live Sarvam call.
 
 ## Shared contract
 
@@ -54,6 +54,42 @@ Trust starts at **40**. If the browser supplies history, send only `ready` in re
 | `trust` | `value` (0–100), `delta`, `reason` |
 | `hangup` | None |
 | `error` | `message` |
+
+#### Streaming transcription
+
+The browser keeps sending raw 16 kHz, 16-bit mono PCM. The backend buffers the first 300 ms to ignore short clips, then opens one [Saaras Realtime](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/realtime-streaming) session per turn. It sends the buffered samples and streams subsequent audio as it arrives. The session uses `saaras:v4`, `linear16`, manual turn boundaries and the call's language code.
+
+- A `transcript` with `final: false` is a replaceable preview. Saaras applies `codemix` only to the final transcript, so spelling or script may change.
+- On `user_done`, the backend signals speech end and session end, then drains the response through `session.end`. Only nonempty final text enters history, buyer chat and Prism.
+- Failed streams produce an `error` and discard the rest of that turn. The next turn starts a fresh session. Ending the call mid-turn closes the active stream.
+
+Run `.\.venv\Scripts\python.exe test_transcription.py -v` and `.\.venv\Scripts\python.exe test_call_flow.py` from `backend/`. These tests exercise the installed SDK over an in-memory fake socket. Live recognition quality and latency remain untested.
+
+#### Streaming buyer replies
+
+The backend reads visible text from [Sarvam chat completion chunks](https://docs.sarvam.ai/api/token-factory/chat-completions) and sends each completed sentence to `bulbul:v4-flash` using the scenario voice. Synthesis can overlap with chat generation and other sentences. Playback stays in sentence order.
+
+- The scripted opening sends one `buyer_text` for the entire line, then its audio clips.
+- Generated replies send one `buyer_text` per sentence, followed by that sentence's base64 WAV `buyer_audio` clips. Queue the clips in arrival order.
+- The final `state.history` contains one assistant turn for the whole reply. A buyer-requested `hangup` follows the last clip and state. The control marker and reasoning tokens stay out of speech and history.
+
+Run `.\.venv\Scripts\python.exe test_buyer_stream.py -v` and `.\.venv\Scripts\python.exe test_call_flow.py` from `backend/`. These tests use fake chat and audio responses. Live synthesis quality and latency remain untested.
+
+#### Trust scoring
+
+On reconnect or retry, send the last known integer trust value with the history. The backend asks [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) to classify each nonempty rep transcript using the conversation up to that turn. The buyer responds without waiting. Trust events arrive in rep turn order after the buyer's state message and can lag behind subsequent turns. Ending the call cancels outstanding judgments.
+
+| Prism classification | Trust change |
+| --- | ---: |
+| Specific question or response to a concern | +10 |
+| Respectful or relevant offer | +5 |
+| Neutral | 0 |
+| Generic pitch or missed cue | −5 |
+| Pressure, ignored refusal or misleading claim | −15 |
+
+The backend limits trust to 0–100 and sends the actual change as `delta` with a fixed explanation. A negative rating that leaves trust at **10 or below** triggers `hangup` after the buyer's reply. A failed or unrecognized decision leaves trust unchanged and the call continues. The weights are initial defaults.
+
+Run `.\.venv\Scripts\python.exe test_trust.py -v` from `backend/`. Tests use fakes. Live Prism scoring has not been tested.
 
 ### `GET /scenarios`
 
@@ -91,5 +127,29 @@ The backend requests [structured JSON from Sarvam](https://docs.sarvam.ai/api/to
 | 422 | Invalid request, unsupported language or difficulty |
 | 502 | Provider failure, incomplete reply or invalid report |
 | 503 | Report generation is not configured |
+| 504 | Report generation timed out. The browser can resubmit the same history. |
 
 Run `.\.venv\Scripts\python.exe test_report.py -v` from `backend/` to exercise the endpoint with fake model responses. The tests cover the three languages, invalid inputs, malformed reports and provider errors. Live scoring has not been tested.
+
+## Reliability and offline verification
+
+The server waits up to 15 seconds for the WebSocket start message. Provider deadlines apply per attempt. The backend disables automatic SDK retries on HTTP requests and allows one retry for transient connection failures, timeouts, or HTTP 408, 429, 500, 502, 503 and 504. It waits 250 ms between attempts and honors numeric `Retry-After` values up to two seconds. Longer or unrecognized delays skip the retry. Cancellation and permanent failures propagate without retry.
+
+| Operation | Deadline | Retry or recovery |
+| --- | --- | --- |
+| Saaras | 10 s each for setup, each audio send and finalization | Retry setup only. Once sending PCM starts, ask the rep to repeat a failed turn. |
+| Buyer chat | 20 s | Retry before the first sentence enters the speech queue. Avoid duplicate playback afterward. |
+| Bulbul | 10 s per sentence | Retry only the failed synthesis. |
+| Prism | 3 s | Retry in the background. Keep trust unchanged if scoring fails. |
+| Report | 45 s | Retry transient failures. Reject invalid model output. |
+
+If a buyer reply fails, the server removes that turn and its pending trust decision. The browser can continue from the last successful state. Audio already played cannot be recalled.
+
+Run the full suite in PowerShell from `backend/` with Python 3.12.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -p 'test_*.py' -v
+.\.venv\Scripts\python.exe -B -m pip check
+```
+
+All seven implementation tasks are complete locally. The suite uses fakes. Live Sarvam behavior, browser playback and Vercel deployment remain unverified.

@@ -1,4 +1,5 @@
 """Offline contract tests for POST /report. Run with python test_report.py."""
+import asyncio
 import json
 import os
 import unittest
@@ -6,6 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
+from sarvamai.core.api_error import ApiError
+
+import reliability
 
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 os.environ["SARVAM_API_KEY"] = ""
@@ -114,6 +118,31 @@ class ReportTests(unittest.TestCase):
         response = self.http.post("/report", json=self.payload)
         self.assertEqual(response.status_code, 502)
         self.assertNotIn("private provider details", response.text)
+
+    def test_report_retries_busy_provider_once(self):
+        choice = SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.report)), finish_reason="stop")
+        self.complete.side_effect = [ApiError(status_code=503), SimpleNamespace(choices=[choice])]
+        response = self.http.post("/report", json=self.payload)
+        self.assertEqual(response.json(), self.report)
+        self.assertEqual(self.complete.await_count, 2)
+        self.assertEqual(self.complete.await_args.kwargs["request_options"]["max_retries"], 0)
+
+    def test_stalled_report_times_out_after_two_attempts(self):
+        async def stalled(**kwargs):
+            await asyncio.Event().wait()
+
+        self.complete.side_effect = stalled
+        with patch.object(reliability, "REPORT_SECONDS", 0.02):
+            response = self.http.post("/report", json=self.payload)
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(self.complete.await_count, 2)
+
+    def test_permanent_provider_error_is_not_retried_or_exposed(self):
+        self.complete.side_effect = ApiError(status_code=402, body="private billing details")
+        response = self.http.post("/report", json=self.payload)
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn("private billing details", response.text)
+        self.complete.assert_awaited_once()
 
 
 if __name__ == "__main__":

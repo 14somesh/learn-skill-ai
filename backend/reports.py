@@ -6,6 +6,11 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sarvamai import AsyncSarvamAI
 
+if __package__:
+    from . import reliability
+else:
+    import reliability
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True, str_min_length=1)
@@ -88,9 +93,11 @@ async def generate_report(client: AsyncSarvamAI, request: ReportRequest, scenari
         "win_condition": scenario["win_condition"],
         "hidden_facts": scenario["hidden_facts"],
     }
-    try:
-        result = await client.chat.completions_v2(
+
+    async def request_report():
+        return await client.chat.completions_v2(
             model="sarvam-105b",
+            request_options={"max_retries": 0},
             messages=[
                 {"role": "system", "content": INSTRUCTIONS},
                 {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)},
@@ -102,6 +109,11 @@ async def generate_report(client: AsyncSarvamAI, request: ReportRequest, scenari
                 "json_schema": {"name": "sales_report", "strict": True, "schema": Report.model_json_schema()},
             },
         )
+
+    try:
+        result = await reliability.run_with_retry(request_report, reliability.REPORT_SECONDS)
+    except TimeoutError:
+        raise HTTPException(504, "Report generation timed out. Try again with the same history.") from None
     except Exception:
         # Provider exceptions may contain private request or response data.
         raise HTTPException(502, "Report generation failed. Please try again.") from None
