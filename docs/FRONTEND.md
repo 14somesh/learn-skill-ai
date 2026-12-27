@@ -81,7 +81,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - [x] 7. "Retry from here": start again with history cut before that turn and the trust value at that point, then show before and after.
 - [x] 8. Reconnect at about 4 minutes, between turns, sending history and trust. Start listening after `ready` when history was sent. Add a push-to-talk backup.
 - [x] 9. Error states: mic blocked, backend down, connection lost.
-- [ ] 10. README and a demo video script.
+- [x] 10. README and a demo video script.
 
 ## Where the code stands (27 Dec 2026)
 
@@ -93,3 +93,35 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.
 - Run mock mode (PowerShell, in `frontend/`): `$env:NEXT_PUBLIC_MOCK="1"; npm run dev`
 - Backend (Pravin): `/scenarios`, `/report` and `history` in `start` exist. `trust` is not sent or read yet.
+
+## Demo video script (about 2.5 minutes)
+
+**Before recording**
+
+- Sarvam key set on the backend: https://learn-skill-ai.vercel.app/health must show `"key_set": true`.
+- One full rehearsal call, then one call that runs past 4 minutes to check the reconnect.
+- Record the live app, not mock mode. Use headphones so the mic doesn't pick up the buyer.
+- Mood: Busy. Language: Hindi.
+- The trust meter stays at 40 until the backend sends `trust`. If that isn't done, don't point at it
+  and skip the trust line in shot 3.
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | Landing page | "New salespeople practise on real customers. Every mistake costs a lead. Learn Skill AI lets you practise the call first, out loud, in Hindi, Marathi or English." |
+| 0:15 | Pick the call, then the brief | "I'm calling Rajesh Patil. He owns two restaurants in Pune, it's lunch rush, and my goal is to book a demo." |
+| 0:30 | Live call, weak opening (line 1) | Let the buyer answer in full. "He sounds like a real busy owner, and he pushes back." |
+| 0:55 | Lines 2 and 3 | "I quoted the price too early, and his trust drops." |
+| 1:15 | End call, See your report | "The report scores all five stages and shows the exact line to fix, with a better one." |
+| 1:40 | Retry from here on the price moment, say line 4 | "I don't start over. I go back to that moment and try again." |
+| 2:05 | Report, Before and after | "Same moment, better question." |
+| 2:20 | Language buttons on the picker | "Built on Sarvam: Saaras hears you, Sarvam 105B plays the buyer and coaches you, Bulbul speaks. Learn Skill AI." |
+
+**Lines to say on the call**
+
+1. "हेलो, मैं TableTap से। हमारा सॉफ्टवेयर बहुत अच्छा है।"
+2. "इसमें बिलिंग, ऑनलाइन ऑर्डर और स्टॉक सब है।"
+3. "सिर्फ़ 1,499 रुपये महीना है, ले लीजिए।"
+4. "सर, आपके यहाँ खाने की बर्बादी का हिसाब कैसे रखते हैं?"
+
+The buyer is a live model, so answers differ each take. Show whatever score comes out, and only say
+"better" if it did improve.
