@@ -76,7 +76,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - [x] 2. Mock mode (`NEXT_PUBLIC_MOCK=1`): fake call, scenarios and report following the contract, so everything works without the backend or credits.
 - [x] 3. Design system and landing page: distinctive, clean, works on mobile.
 - [x] 4. Situation picker (with language and difficulty) and pre-call brief.
-- [ ] 5. Live call screen: buyer, call status, transcript, timer, trust meter, hang-up, end call.
+- [x] 5. Live call screen: buyer, call status, transcript, timer, trust meter, hang-up, end call.
 - [ ] 6. Report screen.
 - [ ] 7. "Retry from here": start again with history cut before that turn and the trust value at that point, then show before and after.
 - [ ] 8. Reconnect at about 4 minutes, between turns, sending history and trust. Start listening after `ready` when history was sent. Add a push-to-talk backup.
@@ -85,9 +85,9 @@ If time runs short, never drop the live call, trust meter, report or retry.
 
 ## Where the code stands (27 Dec 2026)
 
-- `frontend/app/page.tsx`: landing page. `app/practice/page.tsx`: situation picker and pre-call brief. `components/CallScreen.tsx`: the plain test call screen, to be replaced in task 5.
+- `frontend/app/page.tsx`: landing page. `app/practice/page.tsx`: situation picker and pre-call brief. `components/CallScreen.tsx`: live call screen (buyer, status, timer, trust meter, transcript, hang-up).
 - Design system: tokens and `.display`, `.btn`, `.btn-primary`, `.on-ink` in `app/globals.css` (yellow `sign`, navy `ink`, `go`/`stop` for trust and call actions). Font: Anek Devanagari. Light theme only.
-- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It does not handle `ready` or `trust`, and sends no `trust`.
+- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It handles `trust` and `hangup`, not `ready` yet, and sends no `trust`.
 - `frontend/lib/api.ts`: `getScenarios()`, `getReport()`, `BACKEND_WS` and the `MOCK` flag. Screens should use these.
 - `frontend/lib/mock.ts`: fake `/ws`, scenarios and report. Buyer audio is a beep, your transcript is scripted. The 6th turn triggers `hangup`.
 - `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.

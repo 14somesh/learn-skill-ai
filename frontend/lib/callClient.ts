@@ -4,6 +4,7 @@ import { MOCK } from "./api";
 import { MockSocket } from "./mock";
 
 export type Turn = { role: "user" | "assistant"; content: string };
+export type Trust = { value: number; delta: number; reason: string };
 export type CallStatus = "idle" | "connecting" | "buyer-speaking" | "listening" | "you-speaking" | "thinking" | "ended";
 
 type Options = {
@@ -15,6 +16,8 @@ type Options = {
   onStatus: (s: CallStatus) => void;
   onTranscript: (turns: Turn[]) => void;
   onError: (msg: string) => void;
+  onTrust: (trust: Trust) => void;
+  onHangup: () => void;
 };
 
 const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
@@ -33,6 +36,8 @@ export class CallClient {
   private lastLoud = 0;
   private preRoll: ArrayBuffer[] = [];
   private status: CallStatus = "idle";
+  private hungUp = false;
+  private stopped = false;
   history: Turn[];
 
   constructor(private o: Options) {
@@ -45,8 +50,11 @@ export class CallClient {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
     });
+    // The call may have been ended while the mic permission prompt was open
+    if (this.stopped) return this.stream.getTracks().forEach((t) => t.stop());
     this.ctx = new AudioContext();
     await this.ctx.audioWorklet.addModule("/pcm-worklet.js");
+    if (this.stopped) return;
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, "pcm-capture");
     this.node.port.onmessage = (e) => this.onChunk(e.data.pcm, e.data.rms);
@@ -63,16 +71,24 @@ export class CallClient {
       }));
     this.ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
     this.ws.onerror = () => this.o.onError("Could not reach the backend. Is it running?");
-    this.ws.onclose = () => this.setStatus("ended");
+    // After a hang-up the goodbye is still playing, so let it finish
+    this.ws.onclose = () => { if (!this.hungUp) this.stop(); };
   }
 
   stop() {
+    if (this.stopped) return;
+    this.stopped = true;
     try { this.ws?.send(JSON.stringify({ type: "end" })); } catch {}
     this.ws?.close();
     this.stopBuyer();
-    this.stream?.getTracks().forEach((t) => t.stop());
-    this.ctx?.close().catch(() => {}); // already closed if stop() ran before
+    this.releaseMic();
+    this.ctx?.close();
     this.setStatus("ended");
+  }
+
+  private releaseMic() {
+    if (this.node) this.node.port.onmessage = null;
+    this.stream?.getTracks().forEach((t) => t.stop());
   }
 
   private setStatus(s: CallStatus) {
@@ -93,9 +109,15 @@ export class CallClient {
       case "transcript":
         if (!(m.text as string)) this.setStatus("listening");
         break;
+      case "trust":
+        this.o.onTrust({ value: m.value as number, delta: m.delta as number, reason: m.reason as string });
+        break;
       case "hangup":
-        this.o.onError("The buyer hung up.");
-        setTimeout(() => this.stop(), 4000);
+        // You can't talk over a goodbye. End when it finishes, or after a wait if none comes.
+        this.hungUp = true;
+        this.releaseMic();
+        this.o.onHangup();
+        setTimeout(() => { if (!this.playing) this.stop(); }, 4000);
         break;
       case "error":
         this.o.onError(m.message as string);
@@ -108,6 +130,7 @@ export class CallClient {
     const next = this.queue.shift();
     if (!next) {
       this.playing = false;
+      if (this.hungUp) return this.stop();
       if (this.status === "buyer-speaking") this.setStatus("listening");
       return;
     }
