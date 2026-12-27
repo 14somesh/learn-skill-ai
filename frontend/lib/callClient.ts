@@ -12,12 +12,15 @@ type Options = {
   scenario: string;
   language: string;
   difficulty: string;
-  history?: Turn[];
+  history?: Turn[]; // set when retrying: the buyer carries on from here
+  trust: number;
   onStatus: (s: CallStatus) => void;
   onTranscript: (turns: Turn[]) => void;
   onError: (msg: string) => void;
   onTrust: (trust: Trust) => void;
   onHangup: () => void;
+  // Fired as you finish speaking: where your turn sits in history, and the trust going into it
+  onRepTurn: (index: number, trust: number) => void;
 };
 
 const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
@@ -38,10 +41,12 @@ export class CallClient {
   private status: CallStatus = "idle";
   private hungUp = false;
   private stopped = false;
+  private trust: number;
   history: Turn[];
 
   constructor(private o: Options) {
     this.history = o.history ?? [];
+    this.trust = o.trust;
     this.player.onended = () => this.playNext();
   }
 
@@ -68,6 +73,7 @@ export class CallClient {
         language: this.o.language,
         difficulty: this.o.difficulty,
         history: this.history,
+        trust: this.trust,
       }));
     this.ws.onmessage = (e) => this.onMessage(JSON.parse(e.data));
     this.ws.onerror = () => this.o.onError("Could not reach the backend. Is it running?");
@@ -98,6 +104,10 @@ export class CallClient {
 
   private onMessage(m: { type: string; [k: string]: unknown }) {
     switch (m.type) {
+      case "ready":
+        // With history there is no opening line, so it's your turn straight away
+        if (this.o.history?.length) this.setStatus("listening");
+        break;
       case "buyer_audio":
         this.queue.push(`data:audio/wav;base64,${m.audio as string}`);
         if (!this.playing) this.playNext();
@@ -110,6 +120,7 @@ export class CallClient {
         if (!(m.text as string)) this.setStatus("listening");
         break;
       case "trust":
+        this.trust = m.value as number;
         this.o.onTrust({ value: m.value as number, delta: m.delta as number, reason: m.reason as string });
         break;
       case "hangup":
@@ -172,6 +183,7 @@ export class CallClient {
       this.speaking = false;
       this.ws.send(JSON.stringify({ type: "user_done" }));
       this.setStatus("thinking");
+      this.o.onRepTurn(this.history.length, this.trust);
     }
   }
 }

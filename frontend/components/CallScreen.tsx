@@ -2,7 +2,7 @@
 
 // Live call: the buyer, call status, timer, trust meter and transcript.
 import { useEffect, useRef, useState } from "react";
-import ReportScreen from "@/components/ReportScreen";
+import ReportScreen, { Before } from "@/components/ReportScreen";
 import { BACKEND_WS, getReport, Report, Scenario } from "@/lib/api";
 import { CallClient, CallStatus, Trust, Turn } from "@/lib/callClient";
 
@@ -32,7 +32,9 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const [report, setReport] = useState<Report>();
   const [showReport, setShowReport] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [before, setBefore] = useState<Before>(); // the attempt being retried
   const call = useRef<CallClient | null>(null);
+  const trustAt = useRef<Record<number, number>>({}); // trust going into each of your turns
   const lastTurn = useRef<HTMLLIElement>(null);
   const live = status !== "idle" && status !== "ended";
   const connected = live && status !== "connecting";
@@ -55,10 +57,15 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     lastTurn.current?.scrollIntoView({ block: "nearest" });
   }, [turns]);
 
-  async function startCall() {
+  // With `from`, the call carries on from that point in the last one
+  async function startCall(from?: Before) {
+    const history = from ? turns.slice(0, from.cut) : [];
+    const startTrust = from ? (trustAt.current[from.cut] ?? trust.value) : START_TRUST.value;
+    if (!from) trustAt.current = {};
+    setBefore(from);
     setError("");
-    setTurns([]);
-    setTrust(START_TRUST);
+    setTurns(history);
+    setTrust({ value: startTrust, delta: 0, reason: from ? "Retrying from here" : "" });
     setHungUp(false);
     setSeconds(0);
     setReport(undefined);
@@ -68,6 +75,9 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       scenario: scenario.id,
       language,
       difficulty,
+      history,
+      trust: startTrust,
+      onRepTurn: (index, value) => (trustAt.current[index] = value),
       onStatus: setStatus,
       onTranscript: (t) => setTurns([...t]),
       onTrust: setTrust,
@@ -100,9 +110,13 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     setShowReport(true);
   }
 
+  function retry(cut: number) {
+    startCall({ cut, score: report!.score, trust: trust.value, line: turns[cut]?.content });
+  }
+
   if (report && showReport) {
     return (
-      <ReportScreen report={report} turns={turns} language={language} buyerName={name} onCallAgain={startCall} onBack={() => setShowReport(false)} />
+      <ReportScreen report={report} before={before} turns={turns} trust={trust.value} language={language} buyerName={name} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
     );
   }
 
@@ -157,12 +171,12 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           <button type="button" className="btn bg-stop text-paper" onClick={() => call.current?.stop()}>End call</button>
         ) : (
           <>
-            {status === "ended" && turns.some((t) => t.role === "user") && (
+            {status === "ended" && turns.slice(before?.cut ?? 0).some((t) => t.role === "user") && (
               <button type="button" className="btn btn-primary" onClick={openReport} disabled={writing}>
                 {writing ? "Writing your report…" : "See your report"}
               </button>
             )}
-            <button type="button" className={`btn ${status === "ended" ? "border-2 border-ink" : "btn-primary"}`} onClick={startCall} disabled={writing}>
+            <button type="button" className={`btn ${status === "ended" ? "border-2 border-ink" : "btn-primary"}`} onClick={() => startCall()} disabled={writing}>
               {status === "ended" ? "Call again" : "Start call"}
             </button>
             <button type="button" className="btn border-2 border-ink" onClick={onBack}>Back to the brief</button>
