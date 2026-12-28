@@ -39,7 +39,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function getScenarios(): Promise<Scenario[]> {
-  return MOCK ? MOCK_SCENARIOS : request("/scenarios");
+  const scenarios: Scenario[] = MOCK ? MOCK_SCENARIOS : await request("/scenarios");
+  // A word joiner after the hyphen keeps "7-day" on one line
+  return scenarios.map((s) => ({ ...s, rep_goal: s.rep_goal.replace(/(\d-)(?=\w)/g, "$1\u2060") }));
 }
 
 export async function getReport(body: ReportRequest): Promise<Report> {

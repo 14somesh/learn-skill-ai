@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import CallScreen from "@/components/CallScreen";
+import { Brand } from "@/components/Icons";
 import { accessCode, getScenarios, MOCK, saveAccessCode, Scenario } from "@/lib/api";
 
 const LANGUAGES: Record<string, { name: string; glyph: string }> = {
@@ -55,18 +56,20 @@ export default function Practice() {
   return (
     <main className="flex min-h-dvh flex-col">
       <header className="on-paper bg-paper text-iris">
-        <div className="mx-auto max-w-7xl px-6 pt-6 sm:px-10">
-          <Link href="/" className="text-lg font-semibold">Learn Skill AI</Link>
-          <h1 className="display mt-6 text-4xl sm:text-5xl">{step === "pick" ? "Choose your call" : "Before you call"}</h1>
-          <nav aria-label="Steps" className="mt-6 flex max-w-lg gap-5 px-5">
-            <button type="button" className="tab" aria-current={step === "pick" ? "step" : undefined} onClick={() => go("pick")}>Your call</button>
-            <button type="button" className="tab" aria-current={step === "brief" ? "step" : undefined} disabled={!scenario} onClick={() => go("brief")}>The brief</button>
-          </nav>
+        <div className="px-gutter pt-6">
+          <Link href="/" className="-my-2 inline-flex rounded-lg py-2"><Brand /></Link>
+          <div className="mt-5 lg:flex lg:items-end lg:justify-between">
+            <h1 className="display text-title lg:pb-5">{step === "pick" ? "Choose your call" : "Before you call"}</h1>
+            <nav aria-label="Steps" className="mt-5 flex max-w-lg gap-5 px-5 lg:mt-0 lg:w-lg">
+              <button type="button" className="tab" aria-current={step === "pick" ? "step" : undefined} onClick={() => go("pick")}>Your call</button>
+              <button type="button" className="tab" aria-current={step === "brief" ? "step" : undefined} disabled={!scenario} onClick={() => go("brief")}>The brief</button>
+            </nav>
+          </div>
         </div>
       </header>
 
       {!scenario ? (
-        <div className="mx-auto w-full max-w-7xl flex-1 px-6 py-10 sm:px-10" aria-live="polite">
+        <div className="px-gutter flex-1 py-10" aria-live="polite">
           {loadError ? (
             <>
               <p className="text-lg text-warn">{loadError}</p>
@@ -78,17 +81,18 @@ export default function Practice() {
         </div>
       ) : step === "pick" ? (
         <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); go("brief"); }}>
-          <div className="mx-auto w-full max-w-7xl flex-1 space-y-10 px-6 py-8 sm:px-10 lg:py-10">
+          <div className="px-gutter flex-1 space-y-10 py-8 lg:space-y-7 lg:py-6">
             <fieldset>
               <legend className="text-xl font-semibold">Who do you want to call?</legend>
-              <div className="mt-4 grid gap-px overflow-hidden rounded-3xl border border-line sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-3 grid gap-px overflow-hidden rounded-3xl border border-line sm:grid-cols-2 lg:grid-cols-4">
                 {scenarios!.map((s) => (
-                  <label key={s.id} className="option lg:flex-col lg:p-6">
+                  <label key={s.id} className="option lg:flex-col">
                     <input type="radio" name="scenario" checked={s === scenario} onChange={() => setScenarioId(s.id)} />
                     <span className="badge" aria-hidden="true">{s.buyer.name[0]}</span>
                     <span>
-                      <span className="option-title block text-lg leading-snug font-semibold">{s.title}</span>
-                      <span className="mt-1 block text-mist">{s.buyer.name}. {s.buyer.role}.</span>
+                      <span className="option-title block text-lg leading-snug font-semibold text-balance lg:max-w-52">{s.title}</span>
+                      <span className="mt-2 block font-medium">{s.buyer.name}</span>
+                      <span className="block text-balance text-mist">{s.buyer.role}</span>
                     </span>
                   </label>
                 ))}
@@ -98,7 +102,7 @@ export default function Practice() {
             <div className="grid gap-10 lg:grid-cols-[1fr_1.7fr]">
               <fieldset className="min-w-0">
                 <legend className="text-xl font-semibold">Language</legend>
-                <div className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-3xl border border-line lg:h-36">
+                <div className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-3xl border border-line lg:h-36">
                   {scenario.languages.map((code) => (
                     <label key={code} lang={code} className="option flex-col items-center px-2">
                       <input type="radio" name="language" checked={code === spoken} onChange={() => setLanguage(code)} />
@@ -111,14 +115,14 @@ export default function Practice() {
 
               <fieldset className="min-w-0">
                 <legend className="text-xl font-semibold">Buyer’s mood</legend>
-                <div className="mt-4 grid gap-px overflow-hidden rounded-3xl border border-line sm:grid-cols-3 lg:h-36">
+                <div className="mt-3 grid gap-px overflow-hidden rounded-3xl border border-line sm:grid-cols-3 lg:h-36">
                   {DIFFICULTIES.map((d) => (
                     <label key={d.id} className="option items-center">
                       <input type="radio" name="difficulty" checked={d === mood} onChange={() => setDifficulty(d.id)} />
                       <span className="badge" aria-hidden="true"><Mood bars={d.voice} /></span>
                       <span>
                         <span className="option-title block font-semibold">{d.label}</span>
-                        <span className="block text-mist">{d.detail}</span>
+                        <span className="block text-balance text-mist">{d.detail}</span>
                       </span>
                     </label>
                   ))}
@@ -131,11 +135,11 @@ export default function Practice() {
           </Bar>
         </form>
       ) : (
-        <>
-          <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-x-16 gap-y-10 px-6 py-8 sm:px-10 lg:grid-cols-[1.1fr_1fr] lg:py-12">
+        <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); go("call"); }}>
+          <div className="px-gutter grid flex-1 content-start gap-x-16 gap-y-10 py-8 lg:grid-cols-[1.1fr_1fr] lg:py-6">
             <section>
-              <h2 className="text-lg text-mist">Your goal</h2>
-              <p className="display mt-2 text-3xl sm:text-4xl">{scenario.rep_goal}</p>
+              <h2 className="text-mist">Your goal</h2>
+              <p className="display mt-1 text-statement">{scenario.rep_goal}</p>
               <div className="mt-8 flex items-center gap-4 border-t border-line pt-8">
                 <span className="badge" aria-hidden="true">{scenario.buyer.name[0]}</span>
                 <div>
@@ -144,43 +148,47 @@ export default function Practice() {
                 </div>
               </div>
               <p className="mt-4 max-w-prose text-lg">{scenario.buyer.situation}</p>
-              <p className="mt-1 max-w-prose text-lg">
-                {mood.label} mood, speaking <span lang={spoken}>{LANGUAGES[spoken]?.name ?? spoken}</span>. {mood.detail}
-              </p>
+              <dl className="mt-5 grid max-w-prose grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-lg">
+                <dt className="text-mist">Speaks</dt>
+                <dd lang={spoken}>{LANGUAGES[spoken]?.name ?? spoken}</dd>
+                <dt className="text-mist">Mood</dt>
+                <dd>{mood.label}. {mood.detail}</dd>
+              </dl>
             </section>
 
             <section className="border-t border-line pt-8 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-16">
-              <h2 className="text-lg text-mist">What you are selling</h2>
-              <p className="mt-2 text-2xl font-semibold">{scenario.product.name}</p>
-              <p className="mt-1 text-lg">{scenario.product.what_it_does}</p>
-              <p className="mt-1 text-lg text-cyan">{scenario.product.price}</p>
+              <h2 className="text-mist">What you are selling</h2>
+              <p className="display mt-1 text-statement">{scenario.product.name}</p>
+              <p className="mt-2 text-lg text-balance">{scenario.product.what_it_does}</p>
+              <p className="mt-1 text-lg font-medium">{scenario.product.price}</p>
               {scenario.product.how_it_helps && (
                 <ul className="mt-6 space-y-4">
                   {scenario.product.how_it_helps.map((line) => (
-                    <li key={line} className="border-l-2 border-magenta pl-4">{line}</li>
+                    <li key={line} className="border-l-2 border-magenta pl-4 text-balance">{line}</li>
                   ))}
                 </ul>
-              )}
-              {!MOCK && (
-                <label className="mt-8 block border-t border-line pt-8">
-                  <span className="text-lg font-semibold">Access code</span>
-                  <span className="block text-mist">Needed to make a live call. Ask the team for it.</span>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    className="mt-3 min-h-13 w-full rounded-xl border-[1.5px] border-line bg-deep px-4 text-lg sm:max-w-sm"
-                    defaultValue={accessCode()}
-                    onChange={(e) => saveAccessCode(e.target.value)}
-                  />
-                </label>
               )}
             </section>
           </div>
           <Bar>
-            <button type="button" className="btn btn-quiet hidden sm:inline-flex" onClick={() => go("pick")}>Change choices</button>
-            <button type="button" className="btn btn-primary w-full sm:w-auto sm:min-w-56" onClick={() => go("call")}>Go to the call</button>
+            {!MOCK && (
+              <label className="flex w-full items-center gap-4 sm:mr-auto sm:w-auto">
+                <span className="shrink-0 font-semibold">Access code</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder="From the team"
+                  required={process.env.NODE_ENV === "production"} // a local backend may run without one
+                  className="h-13 w-full min-w-0 rounded-full border-[1.5px] border-line bg-deep px-5 placeholder:text-mist sm:w-52"
+                  defaultValue={accessCode()}
+                  onChange={(e) => saveAccessCode(e.target.value)}
+                />
+              </label>
+            )}
+            <button type="button" className="btn btn-quiet hidden lg:inline-flex" onClick={() => go("pick")}>Change choices</button>
+            <button type="submit" className="btn btn-primary w-full sm:w-auto sm:min-w-56">Go to the call</button>
           </Bar>
-        </>
+        </form>
       )}
     </main>
   );
@@ -189,8 +197,8 @@ export default function Practice() {
 // The next step stays in reach of a thumb however long the page is
 function Bar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-0 z-10 border-t border-line bg-night/95">
-      <div className="mx-auto flex max-w-7xl justify-end gap-3 px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-10">{children}</div>
+    <div className="sticky bottom-0 z-10 border-t border-line bg-night">
+      <div className="px-gutter flex flex-wrap justify-end gap-3 pt-4 sm:flex-nowrap pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
     </div>
   );
 }

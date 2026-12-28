@@ -2,7 +2,7 @@
 
 // Live call: what is being said now, the waveform and the mic button, with the transcript alongside.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EndIcon, MicIcon, SendIcon, TranscriptIcon } from "@/components/Icons";
+import { EndIcon, HoldIcon, MicIcon, SendIcon, TranscriptIcon } from "@/components/Icons";
 import ReportScreen, { Before } from "@/components/ReportScreen";
 import Waveform from "@/components/Waveform";
 import { BACKEND_WS, getReport, Report, Scenario } from "@/lib/api";
@@ -158,22 +158,34 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     hungUp === "buyer" ? `${name} hung up`
     : hungUp === "limit" ? "This call reached its longest length"
     : lost ? "Connection lost"
-    : pushToTalk && status === "listening" ? "Your turn. Hold the button and speak"
+    : pushToTalk && status === "listening" ? "Your turn. Hold and speak"
     : status === "buyer-speaking" ? `${name.split(" ")[0]} is speaking`
     : STATUS_TEXT[status];
+  // What the big text shows: the goal before the call, then whoever spoke last
+  const caption =
+    status === "idle" && !last ? { who: "Your goal", text: scenario.rep_goal }
+    : partial && live ? { who: "You", text: partial, lang: language }
+    : last && { who: last.role === "user" ? "You" : name, text: last.content, lang: language };
   const orbLabel = talking ? "Send" : status === "buyer-speaking" ? "Cut in" : "Talk";
 
   return (
     <main className="grid h-dvh overflow-hidden lg:grid-cols-[1fr_25rem]">
       <div className="stage flex min-h-0 min-w-0 flex-col overflow-y-auto">
-        <header className="px-6 pt-5 sm:px-10">
+        <header className="px-gutter pt-6">
           <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-xl font-semibold sm:text-2xl">{name}</h1>
-              <p className="roomy text-mist">{role}</p>
-            </div>
-            <p className="text-xl font-medium tabular-nums sm:text-2xl" aria-label="Call time">{clock(seconds)}</p>
+            <h1 className="min-w-0 text-xl leading-8 font-semibold sm:text-2xl">{name}</h1>
+            {status === "idle" ? (
+              <button type="button" className="-my-1.5 min-h-11 shrink-0 cursor-pointer font-semibold text-cyan hover:text-paper" aria-label="Back to the brief" onClick={onBack}>Back</button>
+            ) : (
+              <div className="flex shrink-0 items-center gap-4">
+                <p className="text-xl leading-8 font-medium tabular-nums sm:text-2xl" aria-label="Call time">{clock(seconds)}</p>
+                <button type="button" className="-my-1.5 grid size-11 cursor-pointer place-items-center rounded-full bg-raised hover:bg-line lg:hidden" aria-label="Open transcript" onClick={() => setShowTranscript(true)}>
+                  <TranscriptIcon className="size-6" />
+                </button>
+              </div>
+            )}
           </div>
+          <p className="roomy text-mist">{role}</p>
           <div className="mt-4 flex items-center gap-3">
             <span id="trust-label" className="shrink-0 text-mist">Trust in you</span>
             <div role="meter" aria-labelledby="trust-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={trust.value} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
@@ -187,58 +199,59 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           </p>
         </header>
 
-        <div className="flex min-h-20 flex-1 flex-col justify-end overflow-y-auto px-6 pb-2 sm:px-10">
-          {status === "idle" && !last ? (
-            <>
-              <p className="text-mist">Your goal</p>
-              <p className="display mt-1 max-w-3xl text-2xl sm:text-4xl xl:text-5xl">{scenario.rep_goal}</p>
-            </>
-          ) : partial && live ? (
-            <>
-              <p className="text-mist">You</p>
-              <p lang={language} className="display mt-1 max-w-3xl text-2xl text-cyan sm:text-4xl">{partial}</p>
-            </>
-          ) : last ? (
-            <>
-              <p className="text-mist">{last.role === "user" ? "You" : name}</p>
-              <p lang={language} className={`display mt-1 max-w-3xl text-2xl sm:text-4xl ${last.role === "user" ? "text-cyan" : ""}`}>{last.content}</p>
-            </>
-          ) : null}
+        {/* The auto margin keeps the text by the waveform, yet lets a long line scroll from its start */}
+        <div className="px-gutter flex min-h-20 flex-1 flex-col overflow-y-auto pb-2 text-center">
+          {caption && (
+            <div className="mx-auto mt-auto max-w-4xl">
+              <p className="text-mist">{caption.who}</p>
+              <p
+                lang={caption.lang}
+                className={`display mt-1 text-balance ${caption.text.length > 110 ? "text-lg leading-relaxed sm:text-2xl sm:leading-normal" : "text-statement"} ${caption.who === "You" ? "text-cyan" : ""}`}
+              >
+                {caption.text}
+              </p>
+            </div>
+          )}
         </div>
 
         <Waveform level={level} waiting={status === "thinking" || status === "connecting"} className="my-1 h-[22dvh] max-h-64 min-h-16 shrink-0" />
 
-        <div className="stage-controls px-6 pb-[max(1rem,env(safe-area-inset-bottom))] text-center sm:px-10">
+        <div className="stage-controls px-gutter pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
           <p className="text-lg font-medium" aria-live="polite">{heading}</p>
           {error && <p role="alert" className="mx-auto mt-1 max-w-xl text-warn">{error}</p>}
 
           {status === "ended" ? (
-            <div className="mx-auto mt-5 grid max-w-xl grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:justify-center [&>*]:max-sm:px-3">
+            <div className="controls mx-auto grid max-w-xl grid-cols-2 content-start gap-3 pt-5 sm:flex sm:flex-wrap sm:content-start sm:justify-center [&>*]:max-sm:px-2">
               {lost && turns.length > 0 && (
                 <button type="button" className="btn btn-primary" onClick={() => startCall(turns.length, before)} disabled={writing}>Resume call</button>
               )}
               {canReport && (
-                <button type="button" className={`btn ${lost ? "btn-quiet" : "btn-primary"}`} onClick={openReport} disabled={writing}>
+                <button type="button" className={`btn ${lost ? "btn-quiet" : "btn-primary max-sm:col-span-2"}`} onClick={openReport} disabled={writing}>
                   {writing ? "Writing your report…" : "See your report"}
                 </button>
               )}
               <button type="button" className={`btn ${canReport || lost ? "btn-quiet" : "btn-primary"}`} onClick={() => startCall()} disabled={writing}>
                 {lost && !turns.length ? "Try again" : "Call again"}
               </button>
-              <button type="button" className="btn btn-quiet lg:hidden" onClick={() => setShowTranscript(true)}>Transcript</button>
               <button type="button" className="btn btn-quiet" onClick={onBack}>Back to the brief</button>
             </div>
           ) : (
-            <>
-              <div className="mx-auto mt-4 grid max-w-md grid-cols-[1fr_auto_1fr] items-center">
-                <div className="flex justify-center">
-                  {live && (
-                    <button type="button" className="flex min-w-16 cursor-pointer flex-col items-center gap-1 text-sm text-mist hover:text-paper lg:hidden" onClick={() => setShowTranscript(true)}>
-                      <span className="grid size-13 place-items-center rounded-full bg-raised text-paper"><TranscriptIcon /></span>
-                      Transcript
-                    </button>
-                  )}
-                </div>
+            <div className="controls pt-4">
+              <div className="mx-auto grid max-w-sm grid-cols-[1fr_auto_1fr] items-center justify-items-center">
+                {live ? (
+                  <button
+                    type="button"
+                    className="side"
+                    aria-pressed={pushToTalk}
+                    onClick={() => {
+                      setPushToTalk(!pushToTalk);
+                      call.current?.setPushToTalk(!pushToTalk);
+                    }}
+                  >
+                    <HoldIcon />
+                    <span>Hold to talk</span>
+                  </button>
+                ) : <span />}
 
                 {status === "idle" ? (
                   <button type="button" className="orb" aria-label="Start call" onClick={() => startCall(turns.length, before)}><MicIcon /></button>
@@ -279,39 +292,22 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
                   </button>
                 )}
 
-                <div className="flex justify-center">
-                  {live ? (
-                    <button type="button" className="flex min-w-16 cursor-pointer flex-col items-center gap-1 text-sm text-mist hover:text-paper" onClick={() => call.current?.stop()}>
-                      <span className="grid size-13 place-items-center rounded-full bg-stop text-paper"><EndIcon /></span>
-                      End call
-                    </button>
-                  ) : (
-                    <button type="button" className="min-h-11 cursor-pointer px-3 text-mist hover:text-paper" onClick={onBack}>Back</button>
-                  )}
-                </div>
+                {live && (
+                  <button type="button" className="side side-stop" onClick={() => call.current?.stop()}>
+                    <EndIcon />
+                    <span>End call</span>
+                  </button>
+                )}
               </div>
-              <p className="roomy mt-3 min-h-6 text-mist">
+              <p className="roomy mt-4 min-h-6 text-mist">
                 {status === "idle" ? "Start call"
-                  : pushToTalk ? ""
+                  : pushToTalk ? (talking ? "Release to send" : "")
                   : talking ? "Tap to send now, or just pause"
                   : status === "buyer-speaking" ? "Speak or tap to cut in"
+                  : status === "listening" ? "Noisy room? Use hold to talk"
                   : ""}
               </p>
-              {live && (
-                <label className="mx-auto flex min-h-11 w-fit cursor-pointer items-center gap-2 text-mist">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-cyan"
-                    checked={pushToTalk}
-                    onChange={(e) => {
-                      setPushToTalk(e.target.checked);
-                      call.current?.setPushToTalk(e.target.checked);
-                    }}
-                  />
-                  Noisy room? Use hold to talk
-                </label>
-              )}
-            </>
+            </div>
           )}
         </div>
       </div>
@@ -320,11 +316,11 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
         aria-label="Transcript"
         className={`${showTranscript ? "fixed inset-0 z-20 flex" : "hidden"} min-h-0 flex-col bg-deep lg:static lg:flex lg:border-l lg:border-line`}
       >
-        <div className="flex items-center justify-between gap-4 px-6 pt-5">
-          <h2 className="text-xl font-semibold">Transcript</h2>
-          <button type="button" className="min-h-11 cursor-pointer px-2 font-semibold text-cyan lg:hidden" autoFocus={showTranscript} onClick={() => setShowTranscript(false)}>Close</button>
+        <div className="flex items-center justify-between gap-4 px-6 pt-6">
+          <h2 className="text-xl leading-8 font-semibold sm:text-2xl">Transcript</h2>
+          <button type="button" className="-my-1.5 min-h-11 cursor-pointer font-semibold text-cyan lg:hidden" autoFocus={showTranscript} onClick={() => setShowTranscript(false)}>Close</button>
         </div>
-        <p className="mx-6 mt-3 border-b border-line pb-4 text-mist">Your goal: {scenario.rep_goal}</p>
+        <p className="mx-6 mt-2 border-b border-line pb-4 text-mist">Your goal: {scenario.rep_goal}</p>
         <ol tabIndex={0} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5" aria-label="What was said" aria-live="polite">
           {!turns.length && !partial && <li className="text-mist">What you both say will appear here.</li>}
           {turns.map((t, i) => (

@@ -27,15 +27,15 @@ export default function BuyerPickup() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="mx-auto w-full max-w-7xl px-6 sm:px-10">
+      <div className="px-gutter">
         <p className="text-mist">Rajesh picks up the phone</p>
-        <p lang={picked.lang} aria-live="polite" className="display mt-1 text-2xl text-cyan sm:text-3xl">{picked.text}</p>
+        <p lang={picked.lang} aria-live="polite" className="display mt-1 text-2xl text-cyan sm:text-statement">{picked.text}</p>
       </div>
 
       <Waveform level={level} className="my-4 min-h-32 flex-1 basis-40 sm:min-h-40" />
 
-      <div className="mx-auto grid w-full max-w-7xl items-center gap-x-6 gap-y-7 px-6 pb-8 sm:px-10 md:grid-cols-[1fr_auto_1fr]">
-        <div className="order-2 flex justify-center gap-2 md:order-1 md:justify-start" role="group" aria-label="Hear him in">
+      <div className="px-gutter grid gap-x-6 gap-y-6 pb-8 md:grid-cols-[1fr_auto_1fr]">
+        <div className="order-2 flex items-center justify-center gap-2 md:order-1 md:h-24 md:justify-start" role="group" aria-label="Hear him in">
           {LINES.map((line) => (
             <button
               key={line.lang}
@@ -56,7 +56,7 @@ export default function BuyerPickup() {
           <span className="orb"><MicIcon /></span>
           <span className="text-lg font-semibold">Start a practice call</span>
         </Link>
-        <p className="order-3 hidden text-right text-mist md:block">You will need a microphone.</p>
+        <p className="order-3 hidden h-24 items-center justify-end text-mist md:flex">You will need a microphone.</p>
       </div>
     </div>
   );

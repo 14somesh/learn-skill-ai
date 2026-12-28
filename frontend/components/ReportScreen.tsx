@@ -32,11 +32,11 @@ export default function ReportScreen({ report, before, turns, trust, language, o
 
   return (
     <main className="min-h-dvh lg:grid lg:grid-cols-[minmax(24rem,0.8fr)_1.2fr]">
-      <section className="bg-deep px-6 py-8 sm:px-10 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:px-12 lg:py-10">
-        <h1 className="text-xl font-semibold">Your call report</h1>
-        <p className="mt-8 font-semibold text-cyan">{OUTCOME[report.outcome]}</p>
+      <section className="px-gutter bg-deep py-8 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:pr-12 lg:py-10">
+        <h1 className="display text-statement">Your call report</h1>
+        <p className={`mt-8 text-lg font-semibold ${report.outcome === "demo_booked" ? "text-cyan" : "text-warn"}`}>{OUTCOME[report.outcome]}</p>
         <p className="mt-1 flex items-baseline gap-3 tabular-nums">
-          <span className="text-8xl font-medium tracking-tight">{report.score}</span>
+          <span className="-ml-1 text-8xl font-medium tracking-tight">{report.score}</span>
           <span className="text-xl text-mist">out of 100</span>
         </p>
         <ScoreWave score={report.score} />
@@ -66,24 +66,24 @@ export default function ReportScreen({ report, before, turns, trust, language, o
           </div>
         )}
 
-        <div className="mt-8 flex flex-wrap gap-3 lg:mt-auto lg:pt-8">
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:flex lg:mt-auto lg:pt-8 [&>*]:max-sm:px-2">
           <button type="button" className="btn btn-primary" onClick={onCallAgain}>Call again</button>
           <button type="button" className="btn btn-quiet" onClick={onBack}>Back to the call</button>
         </div>
       </section>
 
-      <section className="px-6 py-10 sm:px-10 lg:px-16">
-        <h2 className="display text-3xl sm:text-4xl">Focus on these next</h2>
+      <section className="px-gutter py-10 lg:pl-16">
+        <h2 className="display text-statement">Focus on these next</h2>
         <ol className="mt-4 max-w-3xl divide-y divide-line">
           {report.points.map((p, i) => {
             const turn = p.turn_index === null ? undefined : turns[p.turn_index];
             return (
-              <li key={i} className="grid grid-cols-[2.5rem_1fr] py-7">
-                <span className="text-2xl font-medium text-cyan tabular-nums" aria-hidden="true">{i + 1}</span>
+              <li key={i} className="grid grid-cols-[2.5rem_1fr] items-baseline py-7">
+                <span className="text-xl font-semibold text-cyan tabular-nums" aria-hidden="true">{i + 1}</span>
                 <div>
                   <p lang={language} className="text-xl leading-snug font-semibold">{p.focus}</p>
                   <p className="mt-4 text-mist">Try saying</p>
-                  <p lang={language} className="mt-1 border-l-2 border-magenta pl-4 text-lg leading-relaxed">{p.try_saying}</p>
+                  <p lang={language} className="mt-1 border-l-2 border-magenta pl-4 text-lg leading-relaxed text-balance">{p.try_saying}</p>
                   {turn && (
                     // Replay your own line; after a buyer's line, replay your answer to it
                     <button type="button" className="btn btn-quiet mt-5" onClick={() => onRetry(turn.role === "user" ? p.turn_index! : p.turn_index! + 1)}>

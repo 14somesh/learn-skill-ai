@@ -14,6 +14,21 @@
   --color-magenta: #d6249f;
   --color-stop: #d93649;
   --color-warn: #ffb3bd;
+
+  /* Display sizes, each with its own line height. Everything else uses 14, 16, 18, 20 and 24. */
+  --text-hero: clamp(2.625rem, 1.6rem + 3.9vw, 5.5rem);
+  --text-hero--line-height: 1.1;
+  --text-title: clamp(2.25rem, 1.95rem + 1.2vw, 3.25rem);
+  --text-title--line-height: 1.15;
+  --text-statement: clamp(1.75rem, 1.5rem + 1vw, 2.5rem);
+  --text-statement--line-height: 1.25;
+}
+
+/* One left and right edge for every screen, clear of a phone's notch */
+@utility px-gutter {
+  --gutter: max(clamp(1.5rem, 4.5vw, 5rem), (100vw - 100rem) / 2);
+  padding-left: max(var(--gutter), env(safe-area-inset-left));
+  padding-right: max(var(--gutter), env(safe-area-inset-right));
 }
 
 @theme inline {
@@ -37,6 +52,25 @@ body {
   outline-color: var(--color-iris);
 }
 
+/* Devanagari signs sit above and below the line */
+.display:lang(hi),
+.display:lang(mr) {
+  line-height: 1.4;
+}
+
+@layer base {
+  html {
+    scroll-padding-block: 2rem 8rem; /* keeps a focused field clear of the bottom bar */
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+  p, li {
+    text-wrap: pretty;
+  }
+}
+
 @layer components {
 /* Headlines. Devanagari vowel signs need more room than Latin, so not too tight. */
 .display {
@@ -47,7 +81,6 @@ body {
 }
 .display:lang(hi),
 .display:lang(mr) {
-  line-height: 1.4;
   letter-spacing: 0;
 }
 
@@ -111,6 +144,44 @@ body {
 .orb:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+/* A smaller round control beside the microphone, its name underneath */
+.side {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--color-raised);
+  color: var(--color-paper);
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms;
+}
+.side:hover {
+  background: var(--color-line);
+}
+.side[aria-pressed="true"] {
+  background: var(--color-cyan);
+  color: var(--color-deep);
+}
+.side-stop,
+.side-stop:hover {
+  background: var(--color-stop);
+}
+.side > span {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  color: var(--color-mist);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+/* Same height in every state, so the waveform never jumps */
+.controls {
+  min-height: 10.5rem;
 }
 
 /* Step tabs: the open one is cut out of the white header and flows into the page below */
@@ -206,6 +277,7 @@ body {
 @media (max-height: 700px) {
   .orb { width: 4.75rem; height: 4.75rem; }
   .roomy { display: none; }
+  .controls { min-height: 8.5rem; }
 }
 }
 
@@ -216,8 +288,8 @@ body {
     grid-template: auto minmax(0, 1fr) 5rem / minmax(0, 1fr) 20rem;
   }
   .stage-controls { grid-area: 1 / 2 / -1 / 3; align-self: center; padding-inline: 1rem; }
-  .stage-controls label { margin-top: 0.5rem; font-size: 0.875rem; white-space: nowrap; }
-  .stage .display { font-size: 1.5rem; }
+  .stage .display { font-size: 1.375rem; }
+  .stage canvas { height: 4rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
