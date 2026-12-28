@@ -7,6 +7,10 @@ export const BACKEND_WS = process.env.NEXT_PUBLIC_BACKEND_WS ?? "ws://localhost:
 // ws://host/ws -> http://host, wss://host/ws -> https://host
 const BACKEND_HTTP = BACKEND_WS.replace(/^ws/, "http").replace(/\/ws\/?$/, "");
 
+// Typed on the brief page; the backend checks it before spending credits
+export const accessCode = () => localStorage.getItem("accessCode") ?? "";
+export const saveAccessCode = (code: string) => localStorage.setItem("accessCode", code.trim());
+
 export type Scenario = {
   id: string;
   title: string;
@@ -45,7 +49,7 @@ export async function getReport(body: ReportRequest): Promise<Report> {
   if (MOCK) return mockReport(body);
   return request("/report", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Access-Code": accessCode() },
     body: JSON.stringify(body),
   });
 }

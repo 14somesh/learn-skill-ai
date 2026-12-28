@@ -1,6 +1,6 @@
 // Handles one practice call: mic, speech detection, the backend connection and buyer audio.
 
-import { MOCK } from "./api";
+import { accessCode, MOCK } from "./api";
 import { MockSocket } from "./mock";
 
 export type Turn = { role: "user" | "assistant"; content: string };
@@ -97,6 +97,7 @@ export class CallClient {
     ws.onopen = () =>
       ws.send(JSON.stringify({
         type: "start",
+        code: accessCode(),
         scenario: this.o.scenario,
         language: this.o.language,
         difficulty: this.o.difficulty,

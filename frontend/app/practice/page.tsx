@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import CallScreen from "@/components/CallScreen";
-import { getScenarios, Scenario } from "@/lib/api";
+import { accessCode, getScenarios, MOCK, saveAccessCode, Scenario } from "@/lib/api";
 
 const LANGUAGES: Record<string, string> = { "hi-IN": "हिन्दी", "mr-IN": "मराठी", "en-IN": "English" };
 
@@ -127,6 +127,20 @@ export default function Practice() {
             <p className="mt-1 text-lg">{scenario.product.name}: {scenario.product.what_it_does}</p>
             <p className="mt-1 text-muted">Price: {scenario.product.price}</p>
           </section>
+
+          {!MOCK && (
+            <label className="mt-8 block">
+              <span className="text-xl font-bold">Access code</span>
+              <span className="block text-muted">Needed to make a live call. Ask the team for it.</span>
+              <input
+                type="password"
+                autoComplete="off"
+                className="mt-2 w-full rounded-2xl border-2 border-line p-3 sm:w-72"
+                defaultValue={accessCode()}
+                onChange={(e) => saveAccessCode(e.target.value)}
+              />
+            </label>
+          )}
 
           <div className="mt-10 flex flex-wrap gap-3">
             <button type="button" className="btn btn-primary" onClick={() => setStep("call")}>Go to the call</button>

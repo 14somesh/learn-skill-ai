@@ -1,0 +1,49 @@
+"""Offline tests for the access code. Run with python test_access.py."""
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+os.environ["SARVAM_API_KEY"] = ""
+import main  # noqa: E402
+
+
+class AccessTests(unittest.TestCase):
+    def setUp(self):
+        self.client = MagicMock()
+        self.enterContext(patch.object(main, "client", self.client))
+        self.http = self.enterContext(TestClient(main.app))
+        self.report = {
+            "scenario": "tabletap_cold_call", "language": "en-IN", "difficulty": "busy",
+            "history": [{"role": "user", "content": "Hello"}],
+        }
+
+    def gate(self, code):
+        self.enterContext(patch.multiple(main, ACCESS_CODE=code, CODE_REQUIRED=True))
+
+    def assert_rejected(self, sent):
+        response = self.http.post("/report", json=self.report, headers={"X-Access-Code": sent})
+        self.assertEqual(response.status_code, 401)
+        with self.http.websocket_connect("/ws") as ws:
+            ws.send_json({"type": "start", "scenario": "tabletap_cold_call", "code": sent})
+            self.assertEqual(ws.receive_json(), {"type": "error", "message": "Wrong access code."})
+        self.assertEqual(self.client.mock_calls, [])
+
+    def test_wrong_or_missing_code_spends_nothing(self):
+        self.gate("open-sesame")
+        for sent in ("", "open", "open-sesame-2"):
+            self.assert_rejected(sent)
+
+    def test_locked_when_no_code_is_configured(self):
+        self.gate("")
+        self.assert_rejected("")
+
+    def test_right_code_is_accepted(self):
+        self.gate("open-sesame")
+        self.assertTrue(main.allowed("open-sesame"))
+
+
+if __name__ == "__main__":
+    unittest.main()

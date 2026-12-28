@@ -37,7 +37,7 @@ The browser sends JSON control messages and binary audio frames.
 
 | Browser message | Payload |
 | --- | --- |
-| `start` | `{type:"start", scenario, language, difficulty, history?, trust?}` |
+| `start` | `{type:"start", scenario, language, difficulty, history?, trust?, code?}` |
 | Binary audio | 16 kHz, 16-bit, mono PCM |
 | `user_done` | `{type:"user_done"}` |
 | `end` | `{type:"end"}` |

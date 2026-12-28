@@ -8,13 +8,14 @@ Prism judges the rep's turns in the background. Only this connection
 holds pending decisions. The browser supplies history and trust on resume.
 """
 import asyncio
+import hmac
 import json
 import os
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from sarvamai import AsyncSarvamAI
@@ -34,6 +35,9 @@ load_dotenv()
 
 API_KEY = os.getenv("SARVAM_API_KEY")
 BUYER_MODEL = os.getenv("BUYER_MODEL", "sarvam-105b")
+# Guards everything that spends Sarvam credits. On Vercel a missing code locks the app.
+ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "")
+CODE_REQUIRED = bool(ACCESS_CODE or os.getenv("VERCEL"))
 
 client = AsyncSarvamAI(api_subscription_key=API_KEY) if API_KEY else None
 
@@ -50,6 +54,12 @@ def load_scenarios(directory: Path) -> dict[str, dict]:
 
 SCENARIOS = load_scenarios(Path(__file__).parent / "scenarios")
 LANGUAGE_NAMES = {"hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English"}
+
+def allowed(code: str) -> bool:
+    if not CODE_REQUIRED:
+        return True
+    return bool(ACCESS_CODE) and hmac.compare_digest(code.encode(), ACCESS_CODE.encode())
+
 
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -77,7 +87,9 @@ async def list_scenarios():
 
 
 @app.post("/report")
-async def report(request: ReportRequest) -> Report:
+async def report(request: ReportRequest, x_access_code: str = Header("")) -> Report:
+    if not allowed(x_access_code):
+        raise HTTPException(401, "Wrong access code.")
     scenario = SCENARIOS.get(request.scenario)
     if scenario is None:
         raise HTTPException(404, "Unknown scenario.")
@@ -132,6 +144,7 @@ Rules:
 
 class CallStart(BaseModel):
     type: Literal["start"]
+    code: str = ""
     scenario: str
     language: str = "hi-IN"
     difficulty: str = "busy"
@@ -165,6 +178,10 @@ async def call(ws: WebSocket):
             return
         except (ValueError, KeyError, TypeError):
             await ws.send_json({"type": "error", "message": "The first message must be JSON of type start."})
+            return
+
+        if not allowed(start.code):
+            await ws.send_json({"type": "error", "message": "Wrong access code."})
             return
 
         s = SCENARIOS.get(start.scenario)

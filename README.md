@@ -3,9 +3,6 @@
 Practise sales calls out loud with an AI buyer, in Hindi, Marathi and English.
 Built with Sarvam AI.
 
-**Live link:** https://learn-skill-ai-web.vercel.app
-*(Work in progress. Live calls are not switched on yet.)*
-
 ## The problem
 
 New salespeople learn on real customers, so every mistake costs a lead. Practising with a
