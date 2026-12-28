@@ -14,7 +14,7 @@ export const saveAccessCode = (code: string) => localStorage.setItem("accessCode
 export type Scenario = {
   id: string;
   title: string;
-  product: { name: string; what_it_does: string; price: string };
+  product: { name: string; what_it_does: string; price: string; how_it_helps?: string[] };
   rep_goal: string;
   buyer: { name: string; role: string; situation: string };
   languages: string[];

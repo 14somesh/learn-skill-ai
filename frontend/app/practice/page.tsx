@@ -125,7 +125,10 @@ export default function Practice() {
           <section className="mt-6 border-t border-line pt-6">
             <h2 className="text-xl font-bold">What you are selling</h2>
             <p className="mt-1 text-lg">{scenario.product.name}: {scenario.product.what_it_does}</p>
-            <p className="mt-1 text-muted">Price: {scenario.product.price}</p>
+            <ul className="mt-2 list-disc pl-5">
+              {scenario.product.how_it_helps?.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+            <p className="mt-2 text-muted">Price: {scenario.product.price}</p>
           </section>
 
           {!MOCK && (

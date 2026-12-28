@@ -51,6 +51,14 @@ class AccessTests(unittest.TestCase):
             opening.assert_awaited_once()
             ws.send_json({"type": "end"})
 
+    def test_each_new_call_keeps_its_own_buyer(self):
+        scenario = main.SCENARIOS["tabletap_cold_call"]
+        for variant in scenario["variants"]:
+            for language, line in variant["opening_line"].items():
+                history = [{"role": "assistant", "content": line}]
+                self.assertEqual(main.todays_buyer(scenario, language, history), variant["today"])
+        self.assertEqual(main.todays_buyer(scenario, "en-IN", []), "")
+
     def test_right_code_is_accepted(self):
         self.gate("open-sesame")
         self.assertTrue(main.allowed("open-sesame"))

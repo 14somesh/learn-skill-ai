@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import json
 import os
+import random
 from pathlib import Path
 from typing import Literal
 
@@ -117,13 +118,20 @@ async def ws_ping(ws: WebSocket):
         pass
 
 
-def buyer_prompt(s: dict, language: str, difficulty: str) -> str:
+def todays_buyer(s: dict, language: str, history: list[dict]) -> str:
+    """The call's opening line says which variant this is, so it survives reconnects and retries."""
+    first = history[0]["content"] if history else ""
+    return next((v["today"] for v in s.get("variants", []) if v["opening_line"][language] == first), "")
+
+
+def buyer_prompt(s: dict, language: str, difficulty: str, today: str = "") -> str:
     lang = LANGUAGE_NAMES.get(language, "English")
     b = s["buyer"]
     return f"""You are {b['name']}, {b['role']}. A salesperson has just phoned you.
 Situation: {b['situation']}
 Personality: {b['personality']}
 Difficulty: {s['difficulty'].get(difficulty, s['difficulty']['busy'])}
+On your mind today: {today or 'Nothing special.'}
 
 They are selling {s['product']['name']}: {s['product']['what_it_does']}, {s['product']['price']}.
 
@@ -138,6 +146,7 @@ Rules:
 - Write {lang} in its own script (Devanagari for Hindi and Marathi).
 - Reply with only the words you say out loud: 1 to 3 short sentences. No lists, no stage directions, no emojis.
 - Talk like a real person on a phone. Answer what the caller just said before anything else.
+- Let your reaction follow what they say: warm up to a specific, useful answer; question a vague claim; say so when something does not fit your restaurant.
 - If they only greet you, greet them back and ask who is speaking. Nothing more.
 - If you did not understand them, ask them to say it again. Do not guess.
 - Never repeat a sentence you have already said.
@@ -201,12 +210,11 @@ async def call(ws: WebSocket):
             return
         trust = CallTrust(start.trust)
         buyer = BuyerVoice(client, ws, language, s["voices"][language])
-        system = {"role": "system", "content": buyer_prompt(s, language, difficulty)}
         history = [turn.model_dump() for turn in start.history or []]
 
         await ws.send_json({"type": "ready"})
         if not history:  # the browser sends [] on a new call
-            opening = s["opening_line"][language]
+            opening = random.choice(s.get("variants") or [s])["opening_line"][language]
             history.append({"role": "assistant", "content": opening})
             try:
                 await buyer.opening(opening)
@@ -215,6 +223,7 @@ async def call(ws: WebSocket):
                 return
             await ws.send_json({"type": "state", "history": history})
 
+        system = {"role": "system", "content": buyer_prompt(s, language, difficulty, todays_buyer(s, language, history))}
         async for said in transcribed_turns(client, language, ws, trust):
             history.append({"role": "user", "content": said})
             trust.submit(client, history)

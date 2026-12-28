@@ -102,7 +102,8 @@ async def generate_report(client: AsyncSarvamAI, request: ReportRequest, scenari
                 {"role": "system", "content": INSTRUCTIONS},
                 {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)},
             ],
-            reasoning_effort="low",
+            reasoning_effort=None,  # thinking would eat the output limit
+            max_tokens=4096,  # a Hindi or Marathi report is long
             temperature=0,
             response_format={
                 "type": "json_schema",
@@ -121,9 +122,10 @@ async def generate_report(client: AsyncSarvamAI, request: ReportRequest, scenari
     try:
         choice = result.choices[0]
         if choice.finish_reason != "stop" or not choice.message.content:
-            raise ValueError("Incomplete response")
+            raise ValueError(f"Incomplete response: {choice.finish_reason}")
         report = Report.model_validate_json(choice.message.content)
         report.check_context(len(request.history), scenario["hidden_facts"])
         return report
-    except (ValueError, IndexError, AttributeError, TypeError):
+    except (ValueError, IndexError, AttributeError, TypeError) as exc:
+        print(f"Report rejected: {type(exc).__name__}, finish_reason={getattr(result.choices[0], 'finish_reason', None) if result.choices else None}")
         raise HTTPException(502, "Invalid report from the model. Please try again.") from None

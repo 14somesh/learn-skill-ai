@@ -94,6 +94,9 @@ with TemporaryDirectory(dir=Path(__file__).parent) as folder:
 assert not calls
 print("PASS: scenario discovery, languages and public fields")
 
+# Clip counts below belong to the fixed opening line; variants are tested in test_access.py
+main.SCENARIOS["tabletap_cold_call"].pop("variants", None)
+
 with c.websocket_connect("/ws") as ws:
     ws.send_json({"type": "start", "scenario": "tabletap_cold_call", "language": "hi-IN", "difficulty": "busy"})
     got = [ws.receive_json()["type"] for _ in range(5)]
