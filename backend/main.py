@@ -34,7 +34,7 @@ else:
 load_dotenv()
 
 API_KEY = os.getenv("SARVAM_API_KEY")
-BUYER_MODEL = os.getenv("BUYER_MODEL", "sarvam-105b")
+BUYER_MODEL = os.getenv("BUYER_MODEL", "sarvam-105b-conversations")
 # Guards everything that spends Sarvam credits. On Vercel a missing code locks the app.
 ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "")
 CODE_REQUIRED = bool(ACCESS_CODE or os.getenv("VERCEL"))
@@ -130,15 +130,19 @@ They are selling {s['product']['name']}: {s['product']['what_it_does']}, {s['pro
 Your hidden facts (never volunteer these; reveal one only when the caller asks a relevant, specific question):
 - """ + "\n- ".join(s["hidden_facts"]) + f"""
 
-Objections to raise naturally during the call:
+Concerns you have. Raise them only after you know who is calling and why, one at a time:
 - """ + "\n- ".join(s["objections"]) + f"""
 
 Rules:
 - Speak only in {lang}, the way people really talk on the phone. Mixing in common English words is fine.
 - Write {lang} in its own script (Devanagari for Hindi and Marathi).
 - Reply with only the words you say out loud: 1 to 3 short sentences. No lists, no stage directions, no emojis.
-- Never help the caller sell. React like a real busy owner.
-- If the caller is pushy, rude or vague several times, say a short goodbye and end your reply with [HANGUP].
+- Talk like a real person on a phone. Answer what the caller just said before anything else.
+- If they only greet you, greet them back and ask who is speaking. Nothing more.
+- If you did not understand them, ask them to say it again. Do not guess.
+- Never repeat a sentence you have already said.
+- Never help the caller sell. React like a real owner in the mood given under Difficulty.
+- Only if the caller has said why they called and is then repeatedly pushy or rude, say a short goodbye and end your reply with [HANGUP]. Never hang up over greetings or words you could not understand.
 - Only agree to: {s['win_condition']} if the caller has earned it."""
 
 

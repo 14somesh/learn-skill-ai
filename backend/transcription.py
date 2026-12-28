@@ -51,17 +51,17 @@ async def audio_chunks(ws: WebSocket, trust) -> AsyncIterator[bytes]:
 
 
 async def read_events(stream, ws: WebSocket) -> str:
-    final = ""
+    finals: dict[int, str] = {}  # one per utterance; a turn can have several
     while True:
         event = await stream.recv()
         if event.event == "transcript.partial" and event.text.strip():
             await ws.send_json({"type": "transcript", "final": False, "text": event.text})
         elif event.event == "transcript.final":
-            final = event.text.strip()
+            finals[event.utterance_idx] = event.text.strip()
         elif event.event == "error":
             raise RuntimeError("Saaras rejected the audio stream")
         elif event.event == "session.end":
-            return final
+            return " ".join(text for _, text in sorted(finals.items()) if text)
 
 
 @asynccontextmanager

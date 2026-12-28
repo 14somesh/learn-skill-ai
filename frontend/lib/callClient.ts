@@ -26,10 +26,11 @@ type Options = {
 };
 
 const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
-const SILENCE_MS = 900; // this much quiet ends your turn
+const STILL_SPEECH_RMS = 0.01; // once you are talking, softer sounds count too
+const SILENCE_MS = 1200; // this much quiet ends your turn
 // Speech has to last this many ~100 ms chunks, so a click or an echo doesn't start your turn
 const START_CHUNKS = 2;
-const INTERRUPT_CHUNKS = 4; // longer while the buyer is talking
+const INTERRUPT_CHUNKS = 3; // longer while the buyer is talking
 const PRE_ROLL_CHUNKS = INTERRUPT_CHUNKS + 3; // keeps your first word, plus ~300 ms before it
 const RECONNECT_MS = 4 * 60 * 1000; // the host cuts long connections, so move to a fresh one before that
 const RETRY_MS = 10_000; // if that fails, wait this long before trying again
@@ -278,7 +279,7 @@ export class CallClient {
     }
 
     this.ws.send(pcm);
-    if (loud) this.lastLoud = now;
+    if (rms > STILL_SPEECH_RMS) this.lastLoud = now;
     if (!this.pushToTalk && now - this.lastLoud > SILENCE_MS) this.endTurn();
   }
 

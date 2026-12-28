@@ -20,7 +20,6 @@
     "His business partner Sameer must agree before he buys anything"
   ],
   "objections": [
-    "I'm busy right now",
     "I already have a billing machine",
     "The monthly fee is too high",
     "Just send the details on WhatsApp"
@@ -38,7 +37,7 @@
   },
   "difficulty": {
     "friendly": "Relaxed and welcoming. Lunch is quiet today and you have a few minutes, so do not ask the caller to ring back later unless they are rude. Raises 2 objections, one at a time. Shares hidden facts after one good question.",
-    "busy": "It is lunch rush and you are a little annoyed. Impatient. Raises 3 objections. Shares hidden facts only after specific questions.",
+    "busy": "It is lunch rush and you are a little annoyed. Impatient. Says you are busy, and raises 3 objections. Shares hidden facts only after specific questions.",
     "tough": "It is lunch rush and you are annoyed. Very impatient and doubtful. Raises all objections. Hangs up quickly if the caller is pushy or vague."
   }
 }
