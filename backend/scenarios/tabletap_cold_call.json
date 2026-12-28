@@ -25,8 +25,8 @@
     "His business partner Sameer must agree before he buys anything"
   ],
   "objections": [
-    "I already have a billing machine",
-    "The monthly fee is too high",
+    "I already have a billing machine (only once they mention billing or software)",
+    "The monthly fee is too high (only after they have told you the fee)",
     "Just send the details on WhatsApp"
   ],
   "win_condition": "He agrees to a 20-minute demo on a specific day and time",

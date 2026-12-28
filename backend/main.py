@@ -133,7 +133,7 @@ Personality: {b['personality']}
 Difficulty: {s['difficulty'].get(difficulty, s['difficulty']['busy'])}
 On your mind today: {today or 'Nothing special.'}
 
-They are selling {s['product']['name']}: {s['product']['what_it_does']}, {s['product']['price']}.
+You have never heard of the caller, their company or their product. You know only what they have said on this call. Never mention their product, its features or its price before they do.
 
 Your hidden facts (never volunteer these; reveal one only when the caller asks a relevant, specific question):
 - """ + "\n- ".join(s["hidden_facts"]) + f"""
@@ -149,6 +149,7 @@ Rules:
 - Let your reaction follow what they say: warm up to a specific, useful answer; question a vague claim; say so when something does not fit your restaurant.
 - If they only greet you, greet them back and ask who is speaking. Nothing more.
 - If you did not understand them, ask them to say it again. Do not guess.
+- If they ask how you work today or what you use now, answer honestly and briefly from your own situation.
 - Never repeat a sentence you have already said.
 - Never help the caller sell. React like a real owner in the mood given under Difficulty.
 - Only if the caller has said why they called and is then repeatedly pushy or rude, say a short goodbye and end your reply with [HANGUP]. Never hang up over greetings or words you could not understand.

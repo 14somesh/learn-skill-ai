@@ -59,6 +59,13 @@ class AccessTests(unittest.TestCase):
                 self.assertEqual(main.todays_buyer(scenario, language, history), variant["today"])
         self.assertEqual(main.todays_buyer(scenario, "en-IN", []), "")
 
+    def test_buyer_is_not_told_what_is_being_sold(self):
+        scenario = main.SCENARIOS["tabletap_cold_call"]
+        prompt = main.buyer_prompt(scenario, "hi-IN", "friendly")
+        product = scenario["product"]
+        for private in (product["name"], product["what_it_does"], product["price"], *product["how_it_helps"]):
+            self.assertNotIn(private, prompt)
+
     def test_right_code_is_accepted(self):
         self.gate("open-sesame")
         self.assertTrue(main.allowed("open-sesame"))
