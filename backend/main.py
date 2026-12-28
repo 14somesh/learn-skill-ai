@@ -78,7 +78,7 @@ async def list_scenarios():
         {
             "id": scenario_id,
             "title": s["title"],
-            "product": {k: s["product"][k] for k in ("name", "what_it_does", "price")},
+            "product": {k: s["product"][k] for k in ("name", "what_it_does", "how_it_helps", "price") if k in s["product"]},
             "rep_goal": s["rep_goal"],
             "buyer": {k: s["buyer"][k] for k in ("name", "role", "situation")},
             "languages": [lang for lang in s["voices"] if lang in s["opening_line"]],

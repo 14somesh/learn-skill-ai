@@ -68,7 +68,7 @@ source = main.SCENARIOS["tabletap_cold_call"]
 expected = {
     "id": "tabletap_cold_call",
     "title": source["title"],
-    "product": {k: source["product"][k] for k in ("name", "what_it_does", "price")},
+    "product": {k: source["product"][k] for k in ("name", "what_it_does", "how_it_helps", "price") if k in source["product"]},
     "rep_goal": source["rep_goal"],
     "buyer": {k: source["buyer"][k] for k in ("name", "role", "situation")},
     "languages": ["hi-IN", "mr-IN", "en-IN"],
