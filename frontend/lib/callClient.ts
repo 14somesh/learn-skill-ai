@@ -21,7 +21,7 @@ type Options = {
   onTrust: (trust: Trust) => void;
   onHangup: () => void;
   onLost: () => void; // the connection failed; the call can be resumed from its history
-  // Fired as you finish speaking: where your turn sits in history, and the trust going into it
+  // Fired once your words are transcribed: where your turn sits in history, and the trust going into it
   onRepTurn: (index: number, trust: number) => void;
 };
 
@@ -50,6 +50,9 @@ export class CallClient {
   private preRoll: ArrayBuffer[] = [];
   private status: CallStatus = "idle";
   private hungUp = false;
+  // The reply arrives a sentence at a time and ends with "state" or "error"
+  private pending = 0; // replies still on their way
+  private skip = 0; // of those, the ones you talked over: don't play them
   private stopped = false;
   private trust: number;
   history: Turn[];
@@ -82,6 +85,7 @@ export class CallClient {
     };
     window.addEventListener("offline", this.drop);
     this.ws = this.connect();
+    if (!this.history.length) this.pending = 1; // the opening line
     this.expectReply();
     this.reconnectAt = performance.now() + RECONNECT_MS;
   }
@@ -185,15 +189,23 @@ export class CallClient {
         if (this.o.history?.length) this.setStatus("listening");
         break;
       case "buyer_audio":
+        if (this.skip) break;
         this.queue.push(`data:audio/wav;base64,${m.audio as string}`);
         if (!this.playing) this.playNext();
         break;
       case "state":
         this.history = m.history as Turn[];
         this.o.onTranscript(this.history);
+        this.replyDone();
+        if (!this.playing && this.status === "buyer-speaking") this.setStatus("listening");
         break;
       case "transcript":
-        if (!(m.text as string)) this.setStatus("listening");
+        if (!m.final) break;
+        if (m.text) this.o.onRepTurn(this.history.length, this.trust);
+        else {
+          this.replyDone(); // nothing was heard, so no reply is coming
+          this.setStatus("listening");
+        }
         break;
       case "trust":
         this.trust = m.value as number;
@@ -208,9 +220,15 @@ export class CallClient {
         break;
       case "error":
         this.o.onError(m.message as string);
-        this.setStatus("listening");
+        this.replyDone();
+        if (!this.speaking) this.setStatus("listening");
         break;
     }
+  }
+
+  private replyDone() {
+    if (this.pending) this.pending--;
+    if (this.skip) this.skip--;
   }
 
   private playNext() {
@@ -218,7 +236,8 @@ export class CallClient {
     if (!next) {
       this.playing = false;
       if (this.hungUp) return this.stop();
-      if (this.status === "buyer-speaking") this.setStatus("listening");
+      // A gap between sentences is still the buyer's turn
+      if (this.status === "buyer-speaking" && !this.pending) this.setStatus("listening");
       return;
     }
     this.playing = true;
@@ -261,6 +280,7 @@ export class CallClient {
   private beginTurn() {
     this.speaking = true;
     this.lastLoud = this.talkingSince = performance.now();
+    this.skip = this.pending;
     if (this.playing) this.stopBuyer();
     this.setStatus("you-speaking");
     this.preRoll.forEach((c) => this.ws!.send(c));
@@ -269,9 +289,9 @@ export class CallClient {
 
   private endTurn() {
     this.speaking = false;
+    this.pending++;
     this.ws!.send(JSON.stringify({ type: "user_done" }));
     this.setStatus("thinking");
     this.expectReply();
-    this.o.onRepTurn(this.history.length, this.trust);
   }
 }
