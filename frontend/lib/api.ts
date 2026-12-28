@@ -25,11 +25,8 @@ export type ReportRequest = { scenario: string; language: string; difficulty: st
 export type Report = {
   score: number;
   outcome: "demo_booked" | "not_booked" | "hung_up";
-  stages: { name: string; score: number; feedback: string }[];
-  moments: { turn_index: number; problem: string; better_line: string }[];
-  hidden_facts_found: number;
-  hidden_facts_total: number;
   summary: string;
+  points: { focus: string; try_saying: string; turn_index: number | null }[];
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

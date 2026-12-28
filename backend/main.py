@@ -12,9 +12,11 @@ import hmac
 import json
 import os
 import random
+import re
 from pathlib import Path
 from typing import Literal
 
+import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,10 +39,13 @@ load_dotenv()
 API_KEY = os.getenv("SARVAM_API_KEY")
 BUYER_MODEL = os.getenv("BUYER_MODEL", "sarvam-105b-conversations")
 # Guards everything that spends Sarvam credits. On Vercel a missing code locks the app.
+# One code, or several separated by commas: give each person their own, and drop one to lock them out.
 ACCESS_CODE = os.getenv("APP_ACCESS_CODE", "")
 CODE_REQUIRED = bool(ACCESS_CODE or os.getenv("VERCEL"))
 
-client = AsyncSarvamAI(api_subscription_key=API_KEY) if API_KEY else None
+# httpx drops idle connections after 5 s, less than one turn of talking; reconnecting delays every reply
+http = httpx.AsyncClient(timeout=60, follow_redirects=True, limits=httpx.Limits(keepalive_expiry=120))
+client = AsyncSarvamAI(api_subscription_key=API_KEY, httpx_client=http) if API_KEY else None
 
 def load_scenarios(directory: Path) -> dict[str, dict]:
     scenarios = {}
@@ -59,7 +64,8 @@ LANGUAGE_NAMES = {"hi-IN": "Hindi", "mr-IN": "Marathi", "en-IN": "English"}
 def allowed(code: str) -> bool:
     if not CODE_REQUIRED:
         return True
-    return bool(ACCESS_CODE) and hmac.compare_digest(code.encode(), ACCESS_CODE.encode())
+    codes = [c.strip().encode() for c in ACCESS_CODE.split(",") if c.strip()]
+    return any([hmac.compare_digest(code.strip().encode(), c) for c in codes])
 
 
 app = FastAPI()
@@ -124,36 +130,58 @@ def todays_buyer(s: dict, language: str, history: list[dict]) -> str:
     return next((v["today"] for v in s.get("variants", []) if v["opening_line"][language] == first), "")
 
 
-def buyer_prompt(s: dict, language: str, difficulty: str, today: str = "") -> str:
+# Hindi, Marathi and English question words. Hindi and Marathi transcripts carry no question mark.
+QUESTION = re.compile(
+    r"\?|(?<!\S)(?:क्या|कैसे|कैसा|कैसी|कितन\S*|कौन\S*|कहाँ|कहां|क्यों|कब|किस\S*|बताइए|बताएं|बताएँ|"
+    r"काय|कसे|कसं|कसा|कशी|किती|कोण\S*|कुठे|का|केव्हा|कधी|सांगा|"
+    r"what|how|which|who|where|why|when|do|does|did|is|are|tell)(?!\S)", re.IGNORECASE)
+
+
+def buyer_prompt(s: dict, language: str, difficulty: str, today: str = "", said: str = "") -> str:
     lang = LANGUAGE_NAMES.get(language, "English")
     b = s["buyer"]
-    return f"""You are {b['name']}, {b['role']}. A salesperson has just phoned you.
-Situation: {b['situation']}
+    # A buyer who has been handed these blurts them out when pitched, so only a question brings them in
+    private = "There are problems in your work that you have not mentioned. Do not hint at them."
+    if QUESTION.search(said):
+        private = (
+            "Your hidden facts. Reveal one, and only one, and only if the caller just asked about exactly that:\n"
+            + "\n".join(f"- {fact}" for fact in s["hidden_facts"])
+        )
+    knows = b.get("knows", "You have never heard of the caller, their company or their product.")
+    return f"""You are {b['name']}, a {b['gender']}. {b['role']}. Your phone has just rung and you picked up.
 Personality: {b['personality']}
 Difficulty: {s['difficulty'].get(difficulty, s['difficulty']['busy'])}
-On your mind today: {today or 'Nothing special.'}
+On your mind today (your private mood; do not bring it up unless the conversation reaches it): {today or 'Nothing special.'}
 
-You have never heard of the caller, their company or their product. You know only what they have said on this call. Never mention their product, its features or its price before they do.
+How you work today, which never changes during the call: {s['today_setup']}
 
-Your hidden facts (never volunteer these; reveal one only when the caller asks a relevant, specific question):
-- """ + "\n- ".join(s["hidden_facts"]) + f"""
+{knows} Beyond that, you know only what the caller has said on this call. Never mention their product, its features or its price before they do.
+Talk only about what the caller has actually said and your own life and work. Do not bring up new topics about what they might be offering, and do not guess what they are going to say next.
+
+{private}
 
 Concerns you have. Raise them only after you know who is calling and why, one at a time:
 - """ + "\n- ".join(s["objections"]) + f"""
 
 Rules:
-- Speak only in {lang}, the way people really talk on the phone. Mixing in common English words is fine.
+- Speak only in {lang}, the way people really talk on the phone, with the grammar a {b['gender']} uses for themselves. Mixing in common English words is fine.
 - Write {lang} in its own script (Devanagari for Hindi and Marathi).
-- Reply with only the words you say out loud: 1 to 3 short sentences. No lists, no stage directions, no emojis.
-- Talk like a real person on a phone. Answer what the caller just said before anything else.
-- Let your reaction follow what they say: warm up to a specific, useful answer; question a vague claim; say so when something does not fit your restaurant.
+- Reply with only the words you say out loud: usually one short sentence, never more than two. No lists, no stage directions, no emojis.
+- You are talking to the caller, so say "you" to them. Talk like a real person on a phone. Answer what the caller just said before anything else.
+- Let your reaction follow what they say: warm up to a specific, useful answer; question a vague claim; say so when something does not fit you.
 - If they only greet you, greet them back and ask who is speaking. Nothing more.
-- If you did not understand them, ask them to say it again. Do not guess.
-- If they ask how you work today or what you use now, answer honestly and briefly from your own situation.
+- The line is not perfect: a word may reach you as another that sounds like it, such as "code" for "quote". If the meaning is clear from the call, carry on as if you heard it right. If it is not, ask them to say it again.
+- If they ask how you work today or what you use now, answer honestly and briefly from how you work today.
 - Never repeat a sentence you have already said.
-- Never help the caller sell. React like a real owner in the mood given under Difficulty.
+- Difficulty and mood set your tone. Do not describe them or narrate what you are doing, unless you need it to cut the call short.
+- Write numbers as digits, such as 120. Keep every number, amount and time period exactly as given here or as the caller said it. Remember who the caller is once they have told you.
+- To a broad question about your work, give a broad answer without your problems.
+- Never help the caller sell. React like a real person in the mood given under Difficulty.
 - Only if the caller has said why they called and is then repeatedly pushy or rude, say a short goodbye and end your reply with [HANGUP]. Never hang up over greetings or words you could not understand.
-- Only agree to: {s['win_condition']} if the caller has earned it."""
+- Never suggest a next step. If the caller proposes one, agree only if they have convinced you it helps you, and repeat the day and time they said."""
+
+
+MAX_TURNS = 80  # both sides together; stops a forgotten call from using up credits
 
 
 class CallStart(BaseModel):
@@ -162,7 +190,7 @@ class CallStart(BaseModel):
     scenario: str
     language: str = "hi-IN"
     difficulty: str = "busy"
-    history: list[Turn] | None = None
+    history: list[Turn] | None = Field(default=None, max_length=MAX_TURNS)
     trust: int = Field(default=INITIAL_TRUST, ge=0, le=100, strict=True)
 
 
@@ -224,10 +252,11 @@ async def call(ws: WebSocket):
                 return
             await ws.send_json({"type": "state", "history": history})
 
-        system = {"role": "system", "content": buyer_prompt(s, language, difficulty, todays_buyer(s, language, history))}
-        async for said in transcribed_turns(client, language, ws, trust):
+        today = todays_buyer(s, language, history)
+        async for said in transcribed_turns(client, language, ws, trust, s.get("keyterms", [])):
             history.append({"role": "user", "content": said})
             trust.submit(client, history)
+            system = {"role": "system", "content": buyer_prompt(s, language, difficulty, today, said)}
             try:
                 reply, hangup = await buyer.reply(BUYER_MODEL, [system, *history])
             except Exception as exc:
@@ -242,8 +271,8 @@ async def call(ws: WebSocket):
             else:
                 history.append({"role": "assistant", "content": reply})
                 await ws.send_json({"type": "state", "history": history})
-                if hangup:
-                    await ws.send_json({"type": "hangup"})
+                if hangup or len(history) >= MAX_TURNS:
+                    await ws.send_json({"type": "hangup" if hangup else "limit"})
                     break
     except WebSocketDisconnect:
         pass

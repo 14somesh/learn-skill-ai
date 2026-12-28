@@ -41,6 +41,7 @@ Server sends:
 - `state {history: [{role, content}]}`
 - `trust {value: 0-100, delta, reason}`
 - `hangup`
+- `limit` (sent in place of `hangup` when the call reaches its longest length)
 - `error {message}`
 
 Trust starts at 40. If history is sent, the server sends only `ready` (no opening line).
@@ -59,9 +60,7 @@ Response:
 {
   score: 0-100,
   outcome: "demo_booked" | "not_booked" | "hung_up",
-  stages: [{name, score: 0-10, feedback}],   // Opening, Discovery, Pitch, Objections, Close
-  moments: [{turn_index, problem, better_line}],
-  hidden_facts_found, hidden_facts_total,
+  points: [{focus, try_saying, turn_index | null}],   // up to 4, most important first
   summary
 }
 ```
@@ -92,7 +91,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - `frontend/lib/mock.ts`: fake `/ws`, scenarios and report. Buyer audio is a beep, your transcript is scripted. The 6th turn triggers `hangup`.
 - `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.
 - Run mock mode (PowerShell, in `frontend/`): `$env:NEXT_PUBLIC_MOCK="1"; npm run dev`
-- Backend (Pravin): `/scenarios`, `/report` and `history` in `start` exist. `trust` is not sent or read yet.
+- Backend (Pravin): `/scenarios`, `/report` and `history` in `start` exist. `trust` is sent and read too.
 
 ## Demo video script (about 2.5 minutes)
 
@@ -102,8 +101,6 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - One full rehearsal call, then one call that runs past 4 minutes to check the reconnect.
 - Record the live app, not mock mode. Use headphones so the mic doesn't pick up the buyer.
 - Mood: Busy. Language: Hindi.
-- The trust meter stays at 40 until the backend sends `trust`. If that isn't done, don't point at it
-  and skip the trust line in shot 3.
 
 | Time | On screen | Say |
 |---|---|---|
@@ -111,7 +108,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 | 0:15 | Pick the call, then the brief | "I'm calling Rajesh Patil. He owns two restaurants in Pune, it's lunch rush, and my goal is to book a demo." |
 | 0:30 | Live call, weak opening (line 1) | Let the buyer answer in full. "He sounds like a real busy owner, and he pushes back." |
 | 0:55 | Lines 2 and 3 | "I quoted the price too early, and his trust drops." |
-| 1:15 | End call, See your report | "The report scores all five stages and shows the exact line to fix, with a better one." |
+| 1:15 | End call, See your report | "The report gives a score and up to four things to fix, each with a better line." |
 | 1:40 | Retry from here on the price moment, say line 4 | "I don't start over. I go back to that moment and try again." |
 | 2:05 | Report, Before and after | "Same moment, better question." |
 | 2:20 | Language buttons on the picker | "Built on Sarvam: Saaras hears you, Sarvam 105B plays the buyer and coaches you, Bulbul speaks. Learn Skill AI." |

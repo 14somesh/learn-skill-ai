@@ -45,8 +45,8 @@ async def fake_decision(**k):
     judgments.append(k)
     assert k["model"] == "sarvam-prism"
     assert k["questions"]["trust"]["type"] == "choice"
-    assert [turn["role"] for turn in k["state"]["history"]] == ["assistant", "user"]
-    assert k["state"]["history"][-1]["content"] == stt.final
+    assert k["state"]["buyer_just_said"] and k["state"]["earlier"] == []
+    assert k["state"]["rep_replied"] == stt.final
     return Obj(answers={"trust": Obj(choice="relevant")})
 
 

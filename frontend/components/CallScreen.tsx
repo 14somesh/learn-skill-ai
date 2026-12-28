@@ -1,8 +1,10 @@
 "use client";
 
-// Live call: the buyer, call status, timer, trust meter and transcript.
-import { useEffect, useRef, useState } from "react";
+// Live call: what is being said now, the waveform and the mic button, with the transcript alongside.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EndIcon, MicIcon, SendIcon, TranscriptIcon } from "@/components/Icons";
 import ReportScreen, { Before } from "@/components/ReportScreen";
+import Waveform from "@/components/Waveform";
 import { BACKEND_WS, getReport, Report, Scenario } from "@/lib/api";
 import { CallClient, CallStatus, Trust, Turn } from "@/lib/callClient";
 
@@ -34,8 +36,10 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 export default function CallScreen({ scenario, language, difficulty, onBack }: Props) {
   const [status, setStatus] = useState<CallStatus>("idle");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [partial, setPartial] = useState(""); // your words as you say them
   const [trust, setTrust] = useState(START_TRUST);
-  const [hungUp, setHungUp] = useState(false);
+  const [hungUp, setHungUp] = useState<"" | "buyer" | "limit">("");
+  const [showTranscript, setShowTranscript] = useState(false); // phones only; always there on wide screens
   const [lost, setLost] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
@@ -47,6 +51,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const call = useRef<CallClient | null>(null);
   const trustAt = useRef<Record<number, number>>({}); // trust going into each of your turns
   const lastTurn = useRef<HTMLLIElement>(null);
+  const level = useCallback(() => call.current?.level() ?? 0, []);
   const live = status !== "idle" && status !== "ended";
   const connected = live && status !== "connecting";
   const { name, role } = scenario.buyer;
@@ -65,7 +70,14 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
 
   useEffect(() => {
     lastTurn.current?.scrollIntoView({ block: "nearest" });
-  }, [turns]);
+  }, [turns, partial, showTranscript]);
+
+  useEffect(() => {
+    if (!showTranscript) return;
+    const close = (e: KeyboardEvent) => { if (e.key === "Escape") setShowTranscript(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [showTranscript]);
 
   // `keep` turns of the last call are carried over: up to a retried moment, or all of them to resume
   async function startCall(keep = 0, from?: Before) {
@@ -78,8 +90,9 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     setLost(false);
     setError("");
     setTurns(history);
+    setPartial("");
     setTrust({ value: startTrust, delta: 0, reason: !keep ? "" : retrying ? "Retrying from here" : "Call resumed" });
-    setHungUp(false);
+    setHungUp("");
     setReport(undefined);
     setShowReport(false);
     call.current = new CallClient({
@@ -97,8 +110,9 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       onLost: () => setLost(true),
       onStatus: setStatus,
       onTranscript: (t) => setTurns([...t]),
+      onPartial: setPartial,
       onTrust: setTrust,
-      onHangup: () => setHungUp(true),
+      onHangup: setHungUp,
       onError: setError,
     });
     try {
@@ -133,118 +147,200 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
 
   if (report && showReport) {
     return (
-      <ReportScreen report={report} before={before} turns={turns} trust={trust.value} language={language} buyerName={name} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
+      <ReportScreen report={report} before={before} turns={turns} trust={trust.value} language={language} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
     );
   }
 
+  const talking = status === "you-speaking";
+  const last = turns.at(-1);
+  const canReport = status === "ended" && turns.slice(before?.cut ?? 0).some((t) => t.role === "user");
+  const heading =
+    hungUp === "buyer" ? `${name} hung up`
+    : hungUp === "limit" ? "This call reached its longest length"
+    : lost ? "Connection lost"
+    : pushToTalk && status === "listening" ? "Your turn. Hold the button and speak"
+    : status === "buyer-speaking" ? `${name.split(" ")[0]} is speaking`
+    : STATUS_TEXT[status];
+  const orbLabel = talking ? "Send" : status === "buyer-speaking" ? "Cut in" : "Talk";
+
   return (
-    <main className="mx-auto flex h-dvh max-w-2xl flex-col px-5 pt-4 sm:px-8">
-      <div className="on-ink rounded-3xl bg-ink p-6 text-paper">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="display text-4xl">{name}</h1>
-            <p className="mt-1 text-paper/75">{role}</p>
+    <main className="grid h-dvh overflow-hidden lg:grid-cols-[1fr_25rem]">
+      <div className="stage flex min-h-0 min-w-0 flex-col overflow-y-auto">
+        <header className="px-6 pt-5 sm:px-10">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold sm:text-2xl">{name}</h1>
+              <p className="roomy text-mist">{role}</p>
+            </div>
+            <p className="text-xl font-medium tabular-nums sm:text-2xl" aria-label="Call time">{clock(seconds)}</p>
           </div>
-          <p className="text-2xl font-bold tabular-nums" aria-label="Call time">{clock(seconds)}</p>
+          <div className="mt-4 flex items-center gap-3">
+            <span id="trust-label" className="shrink-0 text-mist">Trust in you</span>
+            <div role="meter" aria-labelledby="trust-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={trust.value} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+              <div className="trust-fill h-full rounded-full" style={{ width: `${trust.value}%` }} />
+            </div>
+            <span className="shrink-0 font-semibold tabular-nums">{trust.value}</span>
+          </div>
+          <p className="mt-1 min-h-6 text-mist" aria-live="polite">
+            {trust.delta !== 0 && <b className={trust.delta > 0 ? "text-cyan" : "text-warn"}>{trust.delta > 0 ? "+" : ""}{trust.delta} </b>}
+            {trust.reason}
+          </p>
+        </header>
+
+        <div className="flex min-h-20 flex-1 flex-col justify-end overflow-y-auto px-6 pb-2 sm:px-10">
+          {status === "idle" && !last ? (
+            <>
+              <p className="text-mist">Your goal</p>
+              <p className="display mt-1 max-w-3xl text-2xl sm:text-4xl xl:text-5xl">{scenario.rep_goal}</p>
+            </>
+          ) : partial && live ? (
+            <>
+              <p className="text-mist">You</p>
+              <p lang={language} className="display mt-1 max-w-3xl text-2xl text-cyan sm:text-4xl">{partial}</p>
+            </>
+          ) : last ? (
+            <>
+              <p className="text-mist">{last.role === "user" ? "You" : name}</p>
+              <p lang={language} className={`display mt-1 max-w-3xl text-2xl sm:text-4xl ${last.role === "user" ? "text-cyan" : ""}`}>{last.content}</p>
+            </>
+          ) : null}
         </div>
 
-        <p className="mt-5 text-xl font-bold text-sign" aria-live="polite">
-          {hungUp ? `${name} hung up` : lost ? "Connection lost" : pushToTalk && status === "listening" ? "Your turn: hold the button and speak" : STATUS_TEXT[status]}
-        </p>
+        <Waveform level={level} waiting={status === "thinking" || status === "connecting"} className="my-1 h-[22dvh] max-h-64 min-h-16 shrink-0" />
 
-        <div className="mt-5 flex justify-between font-semibold">
-          <span id="trust-label">Trust in you</span>
-          <span>{trust.value} of 100</span>
-        </div>
-        <div role="meter" aria-labelledby="trust-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={trust.value} className="mt-2 h-3 overflow-hidden rounded-full bg-paper/20">
-          <div className="h-full rounded-full bg-sign transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${trust.value}%` }} />
-        </div>
-        <p className="mt-2 min-h-7 text-paper/75" aria-live="polite">
-          {trust.delta !== 0 && (
-            <span className={`mr-2 rounded-full bg-paper px-2 font-bold ${trust.delta > 0 ? "text-go" : "text-stop"}`}>
-              {trust.delta > 0 ? "+" : ""}{trust.delta}
-            </span>
+        <div className="stage-controls px-6 pb-[max(1rem,env(safe-area-inset-bottom))] text-center sm:px-10">
+          <p className="text-lg font-medium" aria-live="polite">{heading}</p>
+          {error && <p role="alert" className="mx-auto mt-1 max-w-xl text-warn">{error}</p>}
+
+          {status === "ended" ? (
+            <div className="mx-auto mt-5 grid max-w-xl grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:justify-center [&>*]:max-sm:px-3">
+              {lost && turns.length > 0 && (
+                <button type="button" className="btn btn-primary" onClick={() => startCall(turns.length, before)} disabled={writing}>Resume call</button>
+              )}
+              {canReport && (
+                <button type="button" className={`btn ${lost ? "btn-quiet" : "btn-primary"}`} onClick={openReport} disabled={writing}>
+                  {writing ? "Writing your report…" : "See your report"}
+                </button>
+              )}
+              <button type="button" className={`btn ${canReport || lost ? "btn-quiet" : "btn-primary"}`} onClick={() => startCall()} disabled={writing}>
+                {lost && !turns.length ? "Try again" : "Call again"}
+              </button>
+              <button type="button" className="btn btn-quiet lg:hidden" onClick={() => setShowTranscript(true)}>Transcript</button>
+              <button type="button" className="btn btn-quiet" onClick={onBack}>Back to the brief</button>
+            </div>
+          ) : (
+            <>
+              <div className="mx-auto mt-4 grid max-w-md grid-cols-[1fr_auto_1fr] items-center">
+                <div className="flex justify-center">
+                  {live && (
+                    <button type="button" className="flex min-w-16 cursor-pointer flex-col items-center gap-1 text-sm text-mist hover:text-paper lg:hidden" onClick={() => setShowTranscript(true)}>
+                      <span className="grid size-13 place-items-center rounded-full bg-raised text-paper"><TranscriptIcon /></span>
+                      Transcript
+                    </button>
+                  )}
+                </div>
+
+                {status === "idle" ? (
+                  <button type="button" className="orb" aria-label="Start call" onClick={() => startCall(turns.length, before)}><MicIcon /></button>
+                ) : pushToTalk ? (
+                  <button
+                    type="button"
+                    className="orb touch-none select-none"
+                    data-on={talking}
+                    aria-label={talking ? "Release to send" : "Hold to talk"}
+                    disabled={!!hungUp}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      call.current?.startTalking();
+                    }}
+                    onPointerUp={() => call.current?.stopTalking()}
+                    onPointerCancel={() => call.current?.stopTalking()}
+                    onKeyDown={(e) => {
+                      if (!e.repeat && (e.key === " " || e.key === "Enter")) call.current?.startTalking();
+                    }}
+                    onKeyUp={(e) => {
+                      if (e.key === " " || e.key === "Enter") call.current?.stopTalking();
+                    }}
+                    onBlur={() => call.current?.stopTalking()}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    <MicIcon />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="orb"
+                    data-on={talking}
+                    aria-label={orbLabel}
+                    disabled={!!hungUp || status === "thinking" || status === "connecting"}
+                    onClick={() => call.current?.tap()}
+                  >
+                    {talking ? <SendIcon /> : <MicIcon />}
+                  </button>
+                )}
+
+                <div className="flex justify-center">
+                  {live ? (
+                    <button type="button" className="flex min-w-16 cursor-pointer flex-col items-center gap-1 text-sm text-mist hover:text-paper" onClick={() => call.current?.stop()}>
+                      <span className="grid size-13 place-items-center rounded-full bg-stop text-paper"><EndIcon /></span>
+                      End call
+                    </button>
+                  ) : (
+                    <button type="button" className="min-h-11 cursor-pointer px-3 text-mist hover:text-paper" onClick={onBack}>Back</button>
+                  )}
+                </div>
+              </div>
+              <p className="roomy mt-3 min-h-6 text-mist">
+                {status === "idle" ? "Start call"
+                  : pushToTalk ? ""
+                  : talking ? "Tap to send now, or just pause"
+                  : status === "buyer-speaking" ? "Speak or tap to cut in"
+                  : ""}
+              </p>
+              {live && (
+                <label className="mx-auto flex min-h-11 w-fit cursor-pointer items-center gap-2 text-mist">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-cyan"
+                    checked={pushToTalk}
+                    onChange={(e) => {
+                      setPushToTalk(e.target.checked);
+                      call.current?.setPushToTalk(e.target.checked);
+                    }}
+                  />
+                  Noisy room? Use hold to talk
+                </label>
+              )}
+            </>
           )}
-          {trust.reason}
-        </p>
+        </div>
       </div>
 
-      <p className="mt-4 rounded-2xl bg-sign/25 p-4"><b>Your goal:</b> {scenario.rep_goal}</p>
-      {(error || lost) && (
-        <p className="mt-4 font-semibold text-stop" role="alert">
-          {error || (turns.length ? "The connection dropped. Your call so far is saved." : "Could not reach the buyer. Check your internet, then try again.")}
-        </p>
-      )}
-
-      <ol tabIndex={0} className="mt-4 min-h-40 flex-1 space-y-3 overflow-y-auto" aria-label="Transcript" aria-live="polite">
-        {turns.map((t, i) => (
-          <li key={i} ref={i === turns.length - 1 ? lastTurn : undefined} className={`${t.role === "user" ? "text-right" : ""}`}>
-            <p className="text-sm text-muted">{t.role === "user" ? "You" : name}</p>
-            <p lang={language} className={`inline-block max-w-[85%] rounded-2xl px-4 py-2 text-left text-lg ${t.role === "user" ? "bg-sign/40" : "border border-line"}`}>
-              {t.content}
-            </p>
-          </li>
-        ))}
-      </ol>
-
-      <div className="flex flex-wrap justify-center gap-3 border-t border-line py-4">
-        {live ? (
-          <>
-            {pushToTalk && !hungUp && (
-              <button
-                type="button"
-                className="btn btn-primary touch-none select-none"
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  call.current?.startTalking();
-                }}
-                onPointerUp={() => call.current?.stopTalking()}
-                onPointerCancel={() => call.current?.stopTalking()}
-                onKeyDown={(e) => {
-                  if (!e.repeat && (e.key === " " || e.key === "Enter")) call.current?.startTalking();
-                }}
-                onKeyUp={(e) => {
-                  if (e.key === " " || e.key === "Enter") call.current?.stopTalking();
-                }}
-                onBlur={() => call.current?.stopTalking()}
-                onContextMenu={(e) => e.preventDefault()}
-              >
-                {status === "you-speaking" ? "Release to send" : "Hold to talk"}
-              </button>
-            )}
-            <button type="button" className="btn bg-stop text-paper" onClick={() => call.current?.stop()}>End call</button>
-            <label className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2">
-              <input
-                type="checkbox"
-                className="size-5 accent-ink"
-                checked={pushToTalk}
-                onChange={(e) => {
-                  setPushToTalk(e.target.checked);
-                  call.current?.setPushToTalk(e.target.checked);
-                }}
-              />
-              Noisy room? Use hold to talk
-            </label>
-          </>
-        ) : (
-          <>
-            {lost && turns.length > 0 && (
-              <button type="button" className="btn btn-primary" onClick={() => startCall(turns.length, before)} disabled={writing}>
-                Resume call
-              </button>
-            )}
-            {status === "ended" && turns.slice(before?.cut ?? 0).some((t) => t.role === "user") && (
-              <button type="button" className={`btn ${lost ? "border-2 border-ink" : "btn-primary"}`} onClick={openReport} disabled={writing}>
-                {writing ? "Writing your report…" : "See your report"}
-              </button>
-            )}
-            <button type="button" className={`btn ${status === "ended" ? "border-2 border-ink" : "btn-primary"}`} onClick={() => (status === "idle" ? startCall(turns.length, before) : startCall())} disabled={writing}>
-              {status === "ended" ? (lost && !turns.length ? "Try again" : "Call again") : "Start call"}
-            </button>
-            <button type="button" className="btn border-2 border-ink" onClick={onBack}>Back to the brief</button>
-          </>
-        )}
-      </div>
+      <aside
+        aria-label="Transcript"
+        className={`${showTranscript ? "fixed inset-0 z-20 flex" : "hidden"} min-h-0 flex-col bg-deep lg:static lg:flex lg:border-l lg:border-line`}
+      >
+        <div className="flex items-center justify-between gap-4 px-6 pt-5">
+          <h2 className="text-xl font-semibold">Transcript</h2>
+          <button type="button" className="min-h-11 cursor-pointer px-2 font-semibold text-cyan lg:hidden" autoFocus={showTranscript} onClick={() => setShowTranscript(false)}>Close</button>
+        </div>
+        <p className="mx-6 mt-3 border-b border-line pb-4 text-mist">Your goal: {scenario.rep_goal}</p>
+        <ol tabIndex={0} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5" aria-label="What was said" aria-live="polite">
+          {!turns.length && !partial && <li className="text-mist">What you both say will appear here.</li>}
+          {turns.map((t, i) => (
+            <li key={i} ref={i === turns.length - 1 && !partial ? lastTurn : undefined} className={t.role === "user" ? "border-l-2 border-cyan pl-4" : "border-l-2 border-magenta pl-4"}>
+              <p className="text-sm text-mist">{t.role === "user" ? "You" : name}</p>
+              <p lang={language} className="text-lg leading-relaxed">{t.content}</p>
+            </li>
+          ))}
+          {partial && live && (
+            <li ref={lastTurn} className="border-l-2 border-cyan pl-4 opacity-70" aria-hidden="true">
+              <p className="text-sm text-mist">You</p>
+              <p lang={language} className="text-lg leading-relaxed">{partial}</p>
+            </li>
+          )}
+        </ol>
+      </aside>
     </main>
   );
 }

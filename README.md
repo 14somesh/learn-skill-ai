@@ -15,15 +15,14 @@ person who interrupts.
 2. **Read the brief.** What you are selling, who you are calling and what counts as success.
 3. **Talk.** Speak normally. The buyer answers out loud, raises objections, can be interrupted,
    and hangs up if you push.
-4. **Read the report.** A score, feedback on Opening, Discovery, Pitch, Objections and Close,
-   and the moments to fix with a better line to say.
+4. **Read the report.** A score and up to four things to work on, each with a better line to say.
 5. **Retry from here.** Go back to the moment you got wrong, say it differently and compare.
 
-The first situation is a cold call to Rajesh Patil, who owns two restaurants in Pune and is in
-the middle of lunch rush. He has problems he won't mention unless you ask the right question.
+There are four situations: cold calls to a restaurant owner and a coaching class owner, a solar
+follow-up with a housing society, and a customer who wants to cancel. Each buyer has problems they
+won't mention unless you ask the right question.
 
-The call screen also has a trust meter. It works in mock mode; the backend does not send trust
-values yet.
+The call screen also has a trust meter that moves with what you say.
 
 For long or unreliable calls: the app moves to a fresh connection before the host's time limit,
 a dropped call can be resumed, and hold to talk helps in noisy rooms.

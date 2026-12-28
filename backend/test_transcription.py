@@ -38,9 +38,9 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
                 stt = FakeSaaras(final=text)
                 turns, events = await self.run_turns(stt, [AUDIO, DONE, END], language)
                 self.assertEqual(stt.sessions, [{
-                    "language_code": language, "model": "saaras:v4", "mode": "codemix",
+                    "language_code": language, "model": "saaras:v4", "mode": "codemix" if language == "en-IN" else "verbatim",
                     "endpointing": "manual", "encoding": "linear16", "sample_rate": "16000",
-                    "stream_type": "fast",
+                    "stream_type": "fast", "keyterms": None,
                 }])
                 self.assertEqual(turns, [text])
                 self.assertEqual(events, [{"type": "transcript", "final": True, "text": text}])

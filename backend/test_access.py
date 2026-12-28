@@ -65,6 +65,39 @@ class AccessTests(unittest.TestCase):
         product = scenario["product"]
         for private in (product["name"], product["what_it_does"], product["price"], *product["how_it_helps"]):
             self.assertNotIn(private, prompt)
+        self.assertNotIn("software", scenario["buyer"]["situation"])
+
+    def test_every_scenario_is_complete(self):
+        self.assertGreaterEqual(len(main.SCENARIOS), 4)
+        for name, scenario in main.SCENARIOS.items():
+            with self.subTest(name):
+                languages = set(scenario["voices"])
+                self.assertEqual(languages, set(main.LANGUAGE_NAMES))
+                self.assertEqual(set(scenario["difficulty"]), {"friendly", "busy", "tough"})
+                for spoken in (scenario, *scenario["variants"]):
+                    self.assertEqual(set(spoken["opening_line"]), languages)
+                for language in languages:
+                    lines = [v["opening_line"][language] for v in scenario["variants"]]
+                    self.assertEqual(len(lines), len(set(lines)))
+                    prompt = main.buyer_prompt(scenario, language, "friendly")
+                    self.assertNotIn(scenario["rep_goal"], prompt)
+                    if name != "tabletap_cold_call":
+                        self.assertNotIn("restaurant", prompt)
+
+    def test_buyer_gets_private_facts_only_when_asked(self):
+        for scenario in main.SCENARIOS.values():
+            fact = scenario["hidden_facts"][0]
+            for said in ("Order एक बार enter होता है वही kitchen और bill दोनों में जाता है", "We make billing easy.", "आम्ही app बनवतो"):
+                self.assertNotIn(fact, main.buyer_prompt(scenario, "hi-IN", "friendly", said=said))
+            for said in ("आप stock कैसे रखते हैं", "How do you track stock", "तुम्ही stock कसा ठेवता"):
+                self.assertIn(fact, main.buyer_prompt(scenario, "hi-IN", "friendly", said=said))
+
+    def test_each_person_can_have_their_own_code(self):
+        self.gate("asha-1234, ravi-5678,")
+        for code in ("asha-1234", "ravi-5678"):
+            self.assertTrue(main.allowed(code))
+        for code in ("", ",", "asha-1234, ravi-5678", "asha"):
+            self.assertFalse(main.allowed(code))
 
     def test_right_code_is_accepted(self):
         self.gate("open-sesame")

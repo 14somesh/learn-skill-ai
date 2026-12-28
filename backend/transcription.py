@@ -2,7 +2,7 @@
 import asyncio
 import base64
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -65,21 +65,24 @@ async def read_events(stream, ws: WebSocket) -> str:
 
 
 @asynccontextmanager
-async def started_stream(client: AsyncSarvamAI, language: str):
+async def started_stream(client: AsyncSarvamAI, language: str, keyterms: Sequence[str] = ()):
     async with client.speech_to_text_realtime_streaming.connect(
-        model="saaras:v4", language_code=language, mode="codemix",
+        model="saaras:v4", language_code=language,
+        # Other modes rewrite "चार बजे बीस मिनट का demo" as "4:20 का demo"
+        mode="codemix" if language == "en-IN" else "verbatim",
         endpointing="manual", stream_type="fast", encoding="linear16", sample_rate=str(SAMPLE_RATE),
+        keyterms=json.dumps(list(keyterms)) if keyterms else None,
     ) as stream:
         await stream.send_realtime_speech_start(RealtimeSpeechStart())
         yield stream
 
 
 async def stream_turn(client: AsyncSarvamAI, language: str, ws: WebSocket,
-                      first: bytes, chunks: AsyncIterator[bytes]) -> str:
+                      first: bytes, chunks: AsyncIterator[bytes], keyterms: Sequence[str] = ()) -> str:
     async with AsyncExitStack() as stack:
         # Reconnect only before sending PCM. A mid-turn restart would lose words.
         stream = await reliability.run_with_retry(
-            lambda: stack.enter_async_context(started_stream(client, language)),
+            lambda: stack.enter_async_context(started_stream(client, language, keyterms)),
             reliability.STT_SECONDS,
         )
         reader = asyncio.create_task(read_events(stream, ws))
@@ -102,14 +105,15 @@ async def stream_turn(client: AsyncSarvamAI, language: str, ws: WebSocket,
             await asyncio.gather(reader, return_exceptions=True)
 
 
-async def transcribed_turns(client: AsyncSarvamAI, language: str, ws: WebSocket, trust) -> AsyncIterator[str]:
+async def transcribed_turns(client: AsyncSarvamAI, language: str, ws: WebSocket, trust,
+                            keyterms: Sequence[str] = ()) -> AsyncIterator[str]:
     while True:
         chunks = audio_chunks(ws, trust)
         first = await anext(chunks, None)
         if first is None:
             continue
         try:
-            said = await stream_turn(client, language, ws, first, chunks)
+            said = await stream_turn(client, language, ws, first, chunks, keyterms)
         except WebSocketDisconnect:
             raise
         except Exception as exc:

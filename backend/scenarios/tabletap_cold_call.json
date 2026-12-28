@@ -11,13 +11,16 @@
       "Online orders arrive on the same screen, so nobody types them in again"
     ]
   },
+  "keyterms": ["TableTap", "demo", "stock", "billing", "outlet", "Sameer"],
   "rep_goal": "Book a 20-minute demo on a specific day and time",
   "buyer": {
     "name": "Rajesh Patil",
+    "gender": "man",
     "role": "Owner of 2 restaurants in Pune",
-    "situation": "Someone he does not know is calling around lunch time about restaurant software.",
+    "situation": "Someone he does not know is calling around lunch time.",
     "personality": "Practical and short with words. Warms up only if the caller clearly understands restaurant problems."
   },
+  "today_setup": "An old billing machine at the counter prints the bills. Waiters write orders on paper slips for the kitchen. Stock is kept in a paper register.",
   "hidden_facts": [
     "A lot of food goes to waste because stock is tracked on paper",
     "Staff sometimes skip entering orders, so the bills don't match the kitchen",
@@ -41,13 +44,13 @@
     "en-IN": "Yes, hello? Who is this?"
   },
   "difficulty": {
-    "friendly": "Relaxed and welcoming. Lunch is quiet today and you have a few minutes, so do not ask the caller to ring back later unless they are rude. Raises 2 objections, one at a time. Shares hidden facts after one good question.",
-    "busy": "It is lunch rush and you are a little annoyed. Impatient. Says you are busy, and raises 3 objections. Shares hidden facts only after specific questions.",
+    "friendly": "Relaxed and welcoming. Lunch is quiet today and you have a few minutes, so do not ask the caller to ring back later unless they are rude. Has up to 2 doubts about what the caller says, one at a time. Shares hidden facts after one good question.",
+    "busy": "It is lunch rush and you are a little annoyed. Impatient. Says you are busy, and pushes back up to 3 times on what the caller says. Shares hidden facts only after specific questions.",
     "tough": "It is lunch rush and you are annoyed. Very impatient and doubtful. Raises all objections. Hangs up quickly if the caller is pushy or vague."
   },
   "variants": [
     {
-      "today": "Yesterday the stock count did not match and you are still irritated about wasted food. You care most about whether this stops waste.",
+      "today": "Yesterday the stock count did not match and you are still irritated about wasted food. If the caller talks about stock or waste, you care a lot.",
       "opening_line": {
         "hi-IN": "हैलो, कौन बात कर रहा है?",
         "mr-IN": "हॅलो, कोण बोलतंय?",
@@ -55,7 +58,7 @@
       }
     },
     {
-      "today": "You bought a billing software last year that staff stopped using. You doubt yours will be any different and ask how much training it needs.",
+      "today": "A friend bought restaurant software last year and his staff stopped using it. If the caller offers software, you doubt it will be any different.",
       "opening_line": {
         "hi-IN": "हाँ जी, बोलिए।",
         "mr-IN": "हां, बोला.",
@@ -63,7 +66,7 @@
       }
     },
     {
-      "today": "Delivery app commissions came in this morning and money is on your mind. You ask what it costs and what you get back for it.",
+      "today": "Delivery app commissions came in this morning and money is on your mind. If the caller mentions a cost, you look at it hard.",
       "opening_line": {
         "hi-IN": "हैलो, राजेश बोल रहा हूँ। आप कौन?",
         "mr-IN": "हॅलो, राजेश बोलतोय. आपण कोण?",
@@ -71,7 +74,7 @@
       }
     },
     {
-      "today": "Another software company called last week and promised too much. You are wary and want to know how this is different, with a real example.",
+      "today": "Another company called last week and promised too much. You are wary of big claims and want real examples when the caller makes one.",
       "opening_line": {
         "hi-IN": "जी, कहिए, किस बारे में call है?",
         "mr-IN": "हां, कशाबद्दल call केला?",
@@ -79,7 +82,7 @@
       }
     },
     {
-      "today": "Your partner Sameer handles technology. You are curious but keep wondering what he will think, and may ask for details to show him.",
+      "today": "Your partner Sameer handles technology. If it comes to deciding anything, you want to check with him.",
       "opening_line": {
         "hi-IN": "हैलो? हाँ, आवाज़ आ रही है, बोलिए।",
         "mr-IN": "हॅलो? हां, आवाज येतोय, बोला.",

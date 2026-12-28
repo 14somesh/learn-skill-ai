@@ -68,7 +68,7 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
         second_finished = asyncio.Event()
 
         async def decide(**params):
-            if len(params["state"]["history"]) == 2:
+            if not params["state"]["earlier"]:
                 await release.wait()
                 return decision("listens")
             second_finished.set()
@@ -116,6 +116,14 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
             result = await self.event("trust")
             self.assertEqual(result["value"], expected)
             self.assertNotIn("private details", result["reason"])
+
+    async def test_call_ends_at_its_longest_length(self):
+        with patch.object(main, "MAX_TURNS", 3):
+            await self.start()
+            await self.event("ready")
+            await self.turn()
+            await self.event("limit")
+            await asyncio.wait_for(self.call, 2)
 
     async def test_disconnect_cancels_judgment(self):
         cancelled = asyncio.Event()

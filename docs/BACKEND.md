@@ -29,7 +29,7 @@ Work in order, one task at a time. Keep this checklist current. Wait for Pravin'
 
 ## Shared contract
 
-Never send the scenario's `hidden_facts` to the browser. The report exposes counts only.
+Never send the scenario's `hidden_facts` to the browser. The report drops any text that repeats them.
 
 ### WebSocket `/ws`
 
@@ -53,13 +53,14 @@ Trust starts at **40**. If the browser supplies history, send only `ready` in re
 | `state` | `history: [{role, content}]` |
 | `trust` | `value` (0–100), `delta`, `reason` |
 | `hangup` | None |
+| `limit` | None. Sent in place of `hangup` when the call reaches 80 turns. |
 | `error` | `message` |
 
 #### Streaming transcription
 
 The browser keeps sending raw 16 kHz, 16-bit mono PCM. The backend buffers the first 300 ms to ignore short clips, then opens one [Saaras Realtime](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/realtime-streaming) session per turn. It sends the buffered samples and streams subsequent audio as it arrives. The session uses `saaras:v4`, `linear16`, manual turn boundaries and the call's language code.
 
-- A `transcript` with `final: false` is a replaceable preview. Saaras applies `codemix` only to the final transcript, so spelling or script may change.
+- A `transcript` with `final: false` is a replaceable preview. The final transcript uses `verbatim` for Hindi and Marathi and `codemix` for English, so spelling or script may change.
 - On `user_done`, the backend signals speech end and session end, then drains the response through `session.end`. Only nonempty final text enters history, buyer chat and Prism.
 - Failed streams produce an `error` and discard the rest of that turn. The next turn starts a fresh session. Ending the call mid-turn closes the active stream.
 
@@ -111,10 +112,7 @@ The browser sends `{scenario, language, difficulty, history}`. Return a JSON obj
 | --- | --- |
 | `score` | 0–100 |
 | `outcome` | One of `demo_booked`, `not_booked`, `hung_up`. Use `demo_booked` when the rep met the scenario goal. |
-| `stages` | Array of `{name, score, feedback}` for Opening, Discovery, Pitch, Objections and Close. Each score is 0–10. |
-| `moments` | Array of `{turn_index, problem, better_line}`. Each `turn_index` is the position in the supplied history. |
-| `hidden_facts_found` | Count of hidden facts the rep discovered |
-| `hidden_facts_total` | Total count of hidden facts in the scenario |
+| `points` | 1 to 4 of `{focus, try_saying, turn_index}`, most important first. `turn_index` is a position in the supplied history, or null. |
 | `summary` | Summary of the call |
 
 Send the full, nonempty `history` from the browser. Each turn has a `role` (`user` for the rep or `assistant` for the buyer) and nonblank `content`. A moment's `turn_index` starts at zero and counts both speakers, including the opening line.
@@ -141,7 +139,7 @@ The server waits up to 15 seconds for the WebSocket start message. Provider dead
 | Buyer chat | 20 s | Retry before the first sentence enters the speech queue. Avoid duplicate playback afterward. |
 | Bulbul | 10 s per sentence | Retry only the failed synthesis. |
 | Prism | 3 s | Retry in the background. Keep trust unchanged if scoring fails. |
-| Report | 45 s | Retry transient failures. Reject invalid model output. |
+| Report | 45 s | Retry transient failures. Keep the usable parts of the model output. |
 
 If a buyer reply fails, the server removes that turn and its pending trust decision. The browser can continue from the last successful state. Audio already played cannot be recalled.
 

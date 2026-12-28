@@ -16,7 +16,7 @@ export const MOCK_SCENARIOS: Scenario[] = [
     buyer: {
       name: "Rajesh Patil",
       role: "Owner of 2 restaurants in Pune",
-      situation: "It is lunch rush. He is busy and a little annoyed that someone is calling now.",
+      situation: "Someone he does not know is calling around lunch time.",
     },
     languages: ["hi-IN", "mr-IN", "en-IN"],
   },
@@ -221,27 +221,17 @@ export function mockReport({ language, history }: ReportRequest): Report {
   const said = (line: string) => history.some((t) => t.role === "assistant" && t.content === line);
   const booked = said(script.buyer[script.buyer.length - 1]);
 
-  const stages: [name: string, score: number, feedback: string][] = [
-    ["Opening", n >= 1 ? 6 : 0, "You introduced yourself. Also acknowledge that he is busy."],
-    ["Discovery", n >= 2 ? 7 : 2, "Ask what the problem costs him before moving on."],
-    ["Pitch", n >= 4 ? 7 : 3, "Link every feature to a problem he told you about."],
-    ["Objections", n >= 4 ? 6 : 2, "Answer the worry first, then the price."],
-    ["Close", booked ? 9 : 1, booked ? "You got a day and a time." : "Ask for a specific day and time."],
+  const points = [
+    { turn_index: userTurns[0] ?? null, focus: "Respect that he is busy.", try_saying: script.better[0] },
+    { turn_index: userTurns[2] ?? null, focus: "Give the value before the price.", try_saying: script.better[1] },
   ];
 
   return {
-    score: stages.reduce((sum, s) => sum + s[1] * 2, 0),
+    score: Math.min(30 + n * 8 + (booked ? 20 : 0), 100),
     outcome: booked ? "demo_booked" : said(script.goodbye) ? "hung_up" : "not_booked",
-    stages: stages.map(([name, score, feedback]) => ({ name, score, feedback })),
-    // one moment each for your 1st and 3rd turn, if you got that far
-    moments: [
-      { turn_index: userTurns[0], problem: "You did not respect that he is busy.", better_line: script.better[0] },
-      { turn_index: userTurns[2], problem: "You gave the price before the value.", better_line: script.better[1] },
-    ].filter((m) => m.turn_index !== undefined),
-    hidden_facts_found: Math.min(n, 4),
-    hidden_facts_total: 4,
     summary: booked
       ? "You booked the demo. Next time, find the problem's cost before talking about price."
       : "The demo is not booked yet. Dig into his problem, then ask for a day and time.",
+    points,
   };
 }

@@ -6,16 +6,24 @@ import { useEffect, useState } from "react";
 import CallScreen from "@/components/CallScreen";
 import { accessCode, getScenarios, MOCK, saveAccessCode, Scenario } from "@/lib/api";
 
-const LANGUAGES: Record<string, string> = { "hi-IN": "हिन्दी", "mr-IN": "मराठी", "en-IN": "English" };
+const LANGUAGES: Record<string, { name: string; glyph: string }> = {
+  "hi-IN": { name: "हिन्दी", glyph: "हि" },
+  "mr-IN": { name: "मराठी", glyph: "म" },
+  "en-IN": { name: "English", glyph: "En" },
+};
 
+// `voice` draws the mood as a little waveform: calm, clipped or spiky
 const DIFFICULTIES = [
-  { id: "friendly", label: "Friendly", detail: "Has time and hears you out." },
-  { id: "busy", label: "Busy", detail: "Short on time. Get to the point." },
-  { id: "tough", label: "Tough", detail: "Doubts you and pushes back." },
+  { id: "friendly", label: "Friendly", detail: "Has time and hears you out.", voice: [6, 9, 12, 9, 6] },
+  { id: "busy", label: "Busy", detail: "Short on time. Get to the point.", voice: [6, 18, 8, 18, 6] },
+  { id: "tough", label: "Tough", detail: "Doubts you and pushes back.", voice: [14, 26, 10, 28, 18] },
 ];
 
-const CHOICE =
-  "flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-line p-4 has-checked:border-ink has-checked:bg-sign/25";
+const Mood = ({ bars }: { bars: number[] }) => (
+  <svg viewBox="0 0 32 32" className="size-8" aria-hidden="true" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    {bars.map((h, i) => <path key={i} d={`M${4 + i * 6} ${16 - h / 2}v${h}`} />)}
+  </svg>
+);
 
 export default function Practice() {
   const [scenarios, setScenarios] = useState<Scenario[]>();
@@ -23,134 +31,166 @@ export default function Practice() {
   const [attempt, setAttempt] = useState(0);
   const [scenarioId, setScenarioId] = useState("");
   const [language, setLanguage] = useState("hi-IN");
-  const [difficulty, setDifficulty] = useState("busy");
+  const [difficulty, setDifficulty] = useState("friendly");
   const [step, setStep] = useState<"pick" | "brief" | "call">("pick");
 
   useEffect(() => {
-    getScenarios().then(setScenarios, () => setLoadError("Could not load the situations. Check that the backend is running."));
+    getScenarios().then(setScenarios, () => setLoadError("Could not load the situations. Check your internet, then try again."));
   }, [attempt]);
 
   const scenario = scenarios?.find((s) => s.id === scenarioId) ?? scenarios?.[0];
   // Not every situation has to offer every language
   const spoken = scenario?.languages.includes(language) ? language : (scenario?.languages[0] ?? language);
+  const mood = DIFFICULTIES.find((d) => d.id === difficulty)!;
 
   if (scenario && step === "call") {
     return <CallScreen scenario={scenario} language={spoken} difficulty={difficulty} onBack={() => setStep("brief")} />;
   }
 
+  const go = (next: "pick" | "brief" | "call") => {
+    setStep(next);
+    window.scrollTo(0, 0);
+  };
+
   return (
-    <main className="mx-auto max-w-2xl px-5 py-8 sm:px-8">
-      <Link href="/" className="text-xl font-extrabold">Learn Skill AI</Link>
+    <main className="flex min-h-dvh flex-col">
+      <header className="on-paper bg-paper text-iris">
+        <div className="mx-auto max-w-7xl px-6 pt-6 sm:px-10">
+          <Link href="/" className="text-lg font-semibold">Learn Skill AI</Link>
+          <h1 className="display mt-6 text-4xl sm:text-5xl">{step === "pick" ? "Choose your call" : "Before you call"}</h1>
+          <nav aria-label="Steps" className="mt-6 flex max-w-lg gap-5 px-5">
+            <button type="button" className="tab" aria-current={step === "pick" ? "step" : undefined} onClick={() => go("pick")}>Your call</button>
+            <button type="button" className="tab" aria-current={step === "brief" ? "step" : undefined} disabled={!scenario} onClick={() => go("brief")}>The brief</button>
+          </nav>
+        </div>
+      </header>
 
       {!scenario ? (
-        <div className="mt-10" aria-live="polite">
+        <div className="mx-auto w-full max-w-7xl flex-1 px-6 py-10 sm:px-10" aria-live="polite">
           {loadError ? (
             <>
-              <p className="text-lg text-stop">{loadError}</p>
-              <button type="button" className="btn btn-primary mt-4" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>
-                Try again
-              </button>
+              <p className="text-lg text-warn">{loadError}</p>
+              <button type="button" className="btn btn-primary mt-6" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Try again</button>
             </>
           ) : (
-            <p className="text-lg">{scenarios ? "There are no situations to practise yet." : "Loading situations…"}</p>
+            <p className="text-lg text-mist">{scenarios ? "There are no situations to practise yet." : "Loading situations…"}</p>
           )}
         </div>
       ) : step === "pick" ? (
-        <form onSubmit={(e) => { e.preventDefault(); setStep("brief"); window.scrollTo(0, 0); }}>
-          <h1 className="display mt-8 text-5xl sm:text-6xl">Choose your call</h1>
+        <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); go("brief"); }}>
+          <div className="mx-auto w-full max-w-7xl flex-1 space-y-10 px-6 py-8 sm:px-10 lg:py-10">
+            <fieldset>
+              <legend className="text-xl font-semibold">Who do you want to call?</legend>
+              <div className="mt-4 grid gap-px overflow-hidden rounded-3xl border border-line sm:grid-cols-2 lg:grid-cols-4">
+                {scenarios!.map((s) => (
+                  <label key={s.id} className="option lg:flex-col lg:p-6">
+                    <input type="radio" name="scenario" checked={s === scenario} onChange={() => setScenarioId(s.id)} />
+                    <span className="badge" aria-hidden="true">{s.buyer.name[0]}</span>
+                    <span>
+                      <span className="option-title block text-lg leading-snug font-semibold">{s.title}</span>
+                      <span className="mt-1 block text-mist">{s.buyer.name}. {s.buyer.role}.</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
 
-          <fieldset className="mt-8">
-            <legend className="text-xl font-bold">Situation</legend>
-            <div className="mt-3 grid gap-3">
-              {scenarios!.map((s) => (
-                <label key={s.id} className={CHOICE}>
-                  <input type="radio" name="scenario" className="mt-1.5 accent-ink" checked={s === scenario} onChange={() => setScenarioId(s.id)} />
-                  <span>
-                    <span className="block text-lg font-semibold">{s.title}</span>
-                    <span className="block text-muted">{s.buyer.name}, {s.buyer.role}</span>
-                  </span>
-                </label>
-              ))}
+            <div className="grid gap-10 lg:grid-cols-[1fr_1.7fr]">
+              <fieldset className="min-w-0">
+                <legend className="text-xl font-semibold">Language</legend>
+                <div className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-3xl border border-line lg:h-36">
+                  {scenario.languages.map((code) => (
+                    <label key={code} lang={code} className="option flex-col items-center px-2">
+                      <input type="radio" name="language" checked={code === spoken} onChange={() => setLanguage(code)} />
+                      <span className="badge" aria-hidden="true">{LANGUAGES[code]?.glyph ?? code}</span>
+                      <span className="option-title font-semibold">{LANGUAGES[code]?.name ?? code}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="min-w-0">
+                <legend className="text-xl font-semibold">Buyer’s mood</legend>
+                <div className="mt-4 grid gap-px overflow-hidden rounded-3xl border border-line sm:grid-cols-3 lg:h-36">
+                  {DIFFICULTIES.map((d) => (
+                    <label key={d.id} className="option items-center">
+                      <input type="radio" name="difficulty" checked={d === mood} onChange={() => setDifficulty(d.id)} />
+                      <span className="badge" aria-hidden="true"><Mood bars={d.voice} /></span>
+                      <span>
+                        <span className="option-title block font-semibold">{d.label}</span>
+                        <span className="block text-mist">{d.detail}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
-          </fieldset>
-
-          <fieldset className="mt-8">
-            <legend className="text-xl font-bold">Language</legend>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {scenario.languages.map((code) => (
-                <label key={code} lang={code} className={CHOICE}>
-                  <input type="radio" name="language" className="mt-1.5 accent-ink" checked={code === spoken} onChange={() => setLanguage(code)} />
-                  <span className="font-semibold">{LANGUAGES[code] ?? code}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset className="mt-8">
-            <legend className="text-xl font-bold">Buyer’s mood</legend>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              {DIFFICULTIES.map((d) => (
-                <label key={d.id} className={CHOICE}>
-                  <input type="radio" name="difficulty" className="mt-1.5 accent-ink" checked={d.id === difficulty} onChange={() => setDifficulty(d.id)} />
-                  <span>
-                    <span className="block font-semibold">{d.label}</span>
-                    <span className="block text-muted">{d.detail}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <button type="submit" className="btn btn-primary mt-10 w-full sm:w-auto">Read the brief</button>
+          </div>
+          <Bar>
+            <button type="submit" className="btn btn-primary w-full sm:w-auto sm:min-w-56">Read the brief</button>
+          </Bar>
         </form>
       ) : (
         <>
-          <h1 className="display mt-8 text-5xl sm:text-6xl">Before you call</h1>
-          <p className="mt-3 text-muted">
-            {scenario.title} · <span lang={spoken}>{LANGUAGES[spoken] ?? spoken}</span> ·{" "}
-            {DIFFICULTIES.find((d) => d.id === difficulty)?.label} buyer
-          </p>
+          <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-x-16 gap-y-10 px-6 py-8 sm:px-10 lg:grid-cols-[1.1fr_1fr] lg:py-12">
+            <section>
+              <h2 className="text-lg text-mist">Your goal</h2>
+              <p className="display mt-2 text-3xl sm:text-4xl">{scenario.rep_goal}</p>
+              <div className="mt-8 flex items-center gap-4 border-t border-line pt-8">
+                <span className="badge" aria-hidden="true">{scenario.buyer.name[0]}</span>
+                <div>
+                  <h2 className="text-xl font-semibold">{scenario.buyer.name}</h2>
+                  <p className="text-mist">{scenario.buyer.role}</p>
+                </div>
+              </div>
+              <p className="mt-4 max-w-prose text-lg">{scenario.buyer.situation}</p>
+              <p className="mt-1 max-w-prose text-lg">
+                {mood.label} mood, speaking <span lang={spoken}>{LANGUAGES[spoken]?.name ?? spoken}</span>. {mood.detail}
+              </p>
+            </section>
 
-          <section className="mt-8 rounded-2xl bg-sign p-5">
-            <h2 className="text-xl font-bold">Your goal</h2>
-            <p className="mt-1 text-lg">{scenario.rep_goal}</p>
-          </section>
-
-          <section className="mt-6 border-t border-line pt-6">
-            <h2 className="text-xl font-bold">Who you are calling</h2>
-            <p className="mt-1 text-lg">{scenario.buyer.name}, {scenario.buyer.role}</p>
-            <p className="mt-1 text-muted">{scenario.buyer.situation}</p>
-          </section>
-
-          <section className="mt-6 border-t border-line pt-6">
-            <h2 className="text-xl font-bold">What you are selling</h2>
-            <p className="mt-1 text-lg">{scenario.product.name}: {scenario.product.what_it_does}</p>
-            <ul className="mt-2 list-disc pl-5">
-              {scenario.product.how_it_helps?.map((line) => <li key={line}>{line}</li>)}
-            </ul>
-            <p className="mt-2 text-muted">Price: {scenario.product.price}</p>
-          </section>
-
-          {!MOCK && (
-            <label className="mt-8 block">
-              <span className="text-xl font-bold">Access code</span>
-              <span className="block text-muted">Needed to make a live call. Ask the team for it.</span>
-              <input
-                type="password"
-                autoComplete="off"
-                className="mt-2 w-full rounded-2xl border-2 border-line p-3 sm:w-72"
-                defaultValue={accessCode()}
-                onChange={(e) => saveAccessCode(e.target.value)}
-              />
-            </label>
-          )}
-
-          <div className="mt-10 flex flex-wrap gap-3">
-            <button type="button" className="btn btn-primary" onClick={() => setStep("call")}>Go to the call</button>
-            <button type="button" className="btn border-2 border-ink" onClick={() => setStep("pick")}>Change choices</button>
+            <section className="border-t border-line pt-8 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-16">
+              <h2 className="text-lg text-mist">What you are selling</h2>
+              <p className="mt-2 text-2xl font-semibold">{scenario.product.name}</p>
+              <p className="mt-1 text-lg">{scenario.product.what_it_does}</p>
+              <p className="mt-1 text-lg text-cyan">{scenario.product.price}</p>
+              {scenario.product.how_it_helps && (
+                <ul className="mt-6 space-y-4">
+                  {scenario.product.how_it_helps.map((line) => (
+                    <li key={line} className="border-l-2 border-magenta pl-4">{line}</li>
+                  ))}
+                </ul>
+              )}
+              {!MOCK && (
+                <label className="mt-8 block border-t border-line pt-8">
+                  <span className="text-lg font-semibold">Access code</span>
+                  <span className="block text-mist">Needed to make a live call. Ask the team for it.</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    className="mt-3 min-h-13 w-full rounded-xl border-[1.5px] border-line bg-deep px-4 text-lg sm:max-w-sm"
+                    defaultValue={accessCode()}
+                    onChange={(e) => saveAccessCode(e.target.value)}
+                  />
+                </label>
+              )}
+            </section>
           </div>
+          <Bar>
+            <button type="button" className="btn btn-quiet hidden sm:inline-flex" onClick={() => go("pick")}>Change choices</button>
+            <button type="button" className="btn btn-primary w-full sm:w-auto sm:min-w-56" onClick={() => go("call")}>Go to the call</button>
+          </Bar>
         </>
       )}
     </main>
+  );
+}
+
+// The next step stays in reach of a thumb however long the page is
+function Bar({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-10 border-t border-line bg-night/95">
+      <div className="mx-auto flex max-w-7xl justify-end gap-3 px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-10">{children}</div>
+    </div>
   );
 }

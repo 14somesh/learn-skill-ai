@@ -17,17 +17,34 @@ type Options = {
   pushToTalk: boolean;
   onStatus: (s: CallStatus) => void;
   onTranscript: (turns: Turn[]) => void;
+  onPartial: (text: string) => void; // your words so far this turn
   onError: (msg: string) => void;
   onTrust: (trust: Trust) => void;
-  onHangup: () => void;
+  onHangup: (why: "buyer" | "limit") => void; // the buyer hung up, or the call reached its longest length
   onLost: () => void; // the connection failed; the call can be resumed from its history
   // Fired once your words are transcribed: where your turn sits in history, and the trust going into it
   onRepTurn: (index: number, trust: number) => void;
 };
 
 const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
-const STILL_SPEECH_RMS = 0.01; // once you are talking, softer sounds count too
-const SILENCE_MS = 1200; // this much quiet ends your turn
+// Once you are talking, softer sounds count too: down to this, or higher if you speak loudly (to skip room noise)
+const STILL_SPEECH_RMS = 0.01;
+// How much quiet ends your turn depends on whether your words so far sound finished
+const SILENCE_MS = 1200;
+const FINISHED_MS = 800;
+const UNFINISHED_MS = 2200;
+// Ends on a joining or filler word: you are probably still thinking
+const TRAILS_OFF = /(?:^|\s)(?:और|या|लेकिन|मगर|पर|तो|कि|क्योंकि|मतलब|जैसे|अगर|यानी|आणि|किंवा|पण|म्हणजे|कारण|जर|की|and|or|but|so|because|that|like|if|the|a|to|um+|uh+)[\s,.…-]*$|[,…-]\s*$/iu;
+
+// Hindi and Marathi sentences end on the verb. Live words carry no punctuation, so go by that.
+const COMPLETE = /(?:^|\s)(?:है|हैं|हूँ|हूं|हो|था|थी|थे|ना|नहीं|धन्यवाद|नमस्ते|नमस्कार|हैलो|हॅलो|hello|आहे|आहेत|आहोत|नाही|होता|होती|होते|बताइए|बोलिए|कीजिए|दीजिए|\S+(?:ूँगा|ूंगा|ूँगी|ूंगी|ेंगे|ेंगी|ेगा|ेगी|तात))$|[.?!।]$/iu;
+
+export function silenceFor(words: string) {
+  const text = words.trim();
+  if (TRAILS_OFF.test(text)) return UNFINISHED_MS;
+  return COMPLETE.test(text) ? FINISHED_MS : SILENCE_MS;
+}
+
 // Speech has to last this many ~100 ms chunks, so a click or an echo doesn't start your turn
 const START_CHUNKS = 2;
 const INTERRUPT_CHUNKS = 3; // longer while the buyer is talking
@@ -37,15 +54,37 @@ const RETRY_MS = 10_000; // if that fails, wait this long before trying again
 const MIN_HOLD_MS = 300; // a shorter hold is a mis-tap; the backend ignores clips that short
 const REPLY_TIMEOUT_MS = 30_000; // no answer for this long means the connection is dead
 
+const ENVELOPE_MS = 50;
+
+// How loud a WAV clip is over time, so the waveform can follow the buyer's voice
+// without routing the call audio through anything that could break it.
+function envelope(base64: string): number[] {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  if (bytes.length < 48) return [];
+  const view = new DataView(bytes.buffer);
+  const step = Math.round((view.getUint32(24, true) * view.getUint16(22, true) * ENVELOPE_MS) / 1000);
+  const levels: number[] = [];
+  for (let at = 44; step && at + step * 2 <= bytes.length; at += step * 2) {
+    let sum = 0;
+    for (let i = 0; i < step; i++) sum += (view.getInt16(at + i * 2, true) / 0x8000) ** 2;
+    levels.push(Math.min(1, Math.sqrt(sum / step) * 5));
+  }
+  return levels;
+}
+
 export class CallClient {
   private ws?: WebSocket;
   private ctx?: AudioContext;
   private stream?: MediaStream;
   private node?: AudioWorkletNode;
-  private queue: string[] = [];
+  private queue: string[] = []; // base64 WAV clips
+  private clip: number[] = []; // loudness of the clip being played
+  private mic = 0; // your loudness now, 0 to 1
   private player = new Audio();
   private playing = false;
   private speaking = false;
+  private peak = 0; // loudest chunk of this turn
+  private partial = ""; // your words so far this turn
   private loudRun = 0; // loud chunks in a row before your turn starts
   private lastLoud = 0;
   private talkingSince = 0;
@@ -135,6 +174,19 @@ export class CallClient {
     this.pushToTalk = on;
   }
 
+  // Loudness of whoever is talking, 0 to 1. The waveform reads this on every frame.
+  level() {
+    if (this.playing) return this.clip[Math.floor((this.player.currentTime * 1000) / ENVELOPE_MS)] ?? 0;
+    return this.status === "listening" || this.status === "you-speaking" ? this.mic : 0;
+  }
+
+  // The mic button, hands-free: cut in or start talking, then tap again to send without waiting for the pause
+  tap() {
+    if (this.pushToTalk || this.hungUp || this.ws?.readyState !== WebSocket.OPEN) return;
+    if (this.speaking) this.finishTurn();
+    else if (this.status === "listening" || this.status === "buyer-speaking") this.beginTurn();
+  }
+
   // The talk button was pressed
   startTalking() {
     if (!this.pushToTalk || this.speaking || this.hungUp || this.ws?.readyState !== WebSocket.OPEN) return;
@@ -144,7 +196,10 @@ export class CallClient {
 
   // The talk button was released
   stopTalking() {
-    if (!this.pushToTalk || !this.speaking) return;
+    if (this.pushToTalk && this.speaking) this.finishTurn();
+  }
+
+  private finishTurn() {
     if (performance.now() - this.talkingSince < MIN_HOLD_MS) {
       this.speaking = false;
       this.setStatus("listening");
@@ -196,17 +251,23 @@ export class CallClient {
         break;
       case "buyer_audio":
         if (this.skip) break;
-        this.queue.push(`data:audio/wav;base64,${m.audio as string}`);
+        this.queue.push(m.audio as string);
         if (!this.playing) this.playNext();
         break;
       case "state":
         this.history = m.history as Turn[];
         this.o.onTranscript(this.history);
+        if (!this.speaking) this.o.onPartial("");
         this.replyDone();
         if (!this.playing && this.status === "buyer-speaking") this.setStatus("listening");
         break;
       case "transcript":
-        if (!m.final) break;
+        if (!m.final) {
+          this.partial = m.text as string;
+          this.o.onPartial(this.partial);
+          break;
+        }
+        if (!this.speaking) this.o.onPartial(m.text as string);
         if (m.text) this.o.onRepTurn(this.history.length, this.trust);
         else {
           this.replyDone(); // nothing was heard, so no reply is coming
@@ -217,15 +278,17 @@ export class CallClient {
         this.trust = m.value as number;
         this.o.onTrust({ value: m.value as number, delta: m.delta as number, reason: m.reason as string });
         break;
+      case "limit":
       case "hangup":
         // You can't talk over a goodbye. End when it finishes, or after a wait if none comes.
         this.hungUp = true;
         this.releaseMic();
-        this.o.onHangup();
+        this.o.onHangup(m.type === "limit" ? "limit" : "buyer");
         setTimeout(() => { if (!this.playing) this.stop(); }, 4000);
         break;
       case "error":
         this.o.onError(m.message as string);
+        if (!this.speaking) this.o.onPartial("");
         this.replyDone();
         if (!this.speaking) this.setStatus("listening");
         break;
@@ -248,7 +311,12 @@ export class CallClient {
     }
     this.playing = true;
     this.setStatus("buyer-speaking");
-    this.player.src = next;
+    try {
+      this.clip = envelope(next);
+    } catch {
+      this.clip = []; // the waveform rests; the player decides whether the clip is usable
+    }
+    this.player.src = `data:audio/wav;base64,${next}`;
     this.player.play().catch(() => this.playNext());
   }
 
@@ -263,6 +331,7 @@ export class CallClient {
     if (this.status === "thinking" || this.status === "connecting") return;
     const now = performance.now();
     const loud = !this.pushToTalk && rms > SPEECH_RMS;
+    this.mic = Math.min(1, rms * 6);
 
     // Between turns: time to move to a fresh connection
     if (now > this.reconnectAt && this.status === "listening" && !this.speaking && !loud) {
@@ -279,13 +348,17 @@ export class CallClient {
     }
 
     this.ws.send(pcm);
-    if (rms > STILL_SPEECH_RMS) this.lastLoud = now;
-    if (!this.pushToTalk && now - this.lastLoud > SILENCE_MS) this.endTurn();
+    this.peak = Math.max(this.peak, rms);
+    if (rms > Math.min(SPEECH_RMS, Math.max(STILL_SPEECH_RMS, this.peak * 0.15))) this.lastLoud = now;
+    if (!this.pushToTalk && now - this.lastLoud > silenceFor(this.partial)) this.endTurn();
   }
 
   // You started talking: interrupt the buyer, send the buffered start of your speech
   private beginTurn() {
     this.speaking = true;
+    this.peak = 0;
+    this.partial = "";
+    this.o.onPartial("");
     this.loudRun = 0;
     this.lastLoud = this.talkingSince = performance.now();
     this.skip = this.pending;

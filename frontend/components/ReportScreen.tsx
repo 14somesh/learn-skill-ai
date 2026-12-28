@@ -14,7 +14,6 @@ type Props = {
   trust: number;
   turns: Turn[];
   language: string;
-  buyerName: string;
   onRetry: (cut: number) => void;
   onCallAgain: () => void;
   onBack: () => void;
@@ -26,102 +25,95 @@ const OUTCOME: Record<Report["outcome"], string> = {
   hung_up: "The buyer hung up",
 };
 
-export default function ReportScreen({ report, before, turns, trust, language, buyerName, onRetry, onCallAgain, onBack }: Props) {
+export default function ReportScreen({ report, before, turns, trust, language, onRetry, onCallAgain, onBack }: Props) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-6 sm:px-8">
-      <div className="on-ink rounded-3xl bg-ink p-6 text-paper">
-        <h1 className="display text-4xl">Your call report</h1>
-        <p className="mt-4 text-xl font-bold text-sign">{OUTCOME[report.outcome]}</p>
-        <p className="display mt-2 text-7xl tabular-nums">
-          {report.score}
-          <span className="ml-2 text-2xl text-paper/75">of 100</span>
+    <main className="min-h-dvh lg:grid lg:grid-cols-[minmax(24rem,0.8fr)_1.2fr]">
+      <section className="bg-deep px-6 py-8 sm:px-10 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:px-12 lg:py-10">
+        <h1 className="text-xl font-semibold">Your call report</h1>
+        <p className="mt-8 font-semibold text-cyan">{OUTCOME[report.outcome]}</p>
+        <p className="mt-1 flex items-baseline gap-3 tabular-nums">
+          <span className="text-8xl font-medium tracking-tight">{report.score}</span>
+          <span className="text-xl text-mist">out of 100</span>
         </p>
-        <p lang={language} className="mt-4 text-lg">{report.summary}</p>
-        {report.hidden_facts_total > 0 && (
-          <p className="mt-3 text-paper/75">
-            You uncovered {report.hidden_facts_found} of {report.hidden_facts_total} things {buyerName} did not say upfront.
-          </p>
+        <ScoreWave score={report.score} />
+        <p lang={language} className="mt-6 max-w-prose text-lg leading-relaxed">{report.summary}</p>
+
+        {before && (
+          <div className="mt-8 border-t border-line pt-6">
+            <h2 className="text-xl font-semibold">Before and after</h2>
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-lg">
+              <dt className="text-mist">Score</dt>
+              <dd className="font-semibold tabular-nums">{before.score} to {report.score}</dd>
+              <dt className="text-mist">Trust at the end</dt>
+              <dd className="font-semibold tabular-nums">{before.trust} to {trust}</dd>
+            </dl>
+            {before.line && (
+              <>
+                <p className="mt-4 text-mist">Last time you said</p>
+                <p lang={language} className="text-lg">{before.line}</p>
+              </>
+            )}
+            {turns[before.cut]?.role === "user" && (
+              <>
+                <p className="mt-4 text-mist">This time you said</p>
+                <p lang={language} className="text-lg text-cyan">{turns[before.cut].content}</p>
+              </>
+            )}
+          </div>
         )}
-      </div>
 
-      {before && (
-        <section className="mt-6 rounded-2xl bg-sign/25 p-4">
-          <h2 className="display text-3xl">Before and after</h2>
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-lg">
-            <dt>Score</dt>
-            <dd className="font-bold tabular-nums">{before.score} → {report.score}</dd>
-            <dt>Trust at the end</dt>
-            <dd className="font-bold tabular-nums">{before.trust} → {trust}</dd>
-          </dl>
-          {before.line && (
-            <>
-              <p className="mt-3 text-sm text-muted">Last time you said</p>
-              <p lang={language} className="text-lg">{before.line}</p>
-            </>
-          )}
-          {turns[before.cut]?.role === "user" && (
-            <>
-              <p className="mt-3 text-sm text-muted">This time you said</p>
-              <p lang={language} className="text-lg">{turns[before.cut].content}</p>
-            </>
-          )}
-        </section>
-      )}
+        <div className="mt-8 flex flex-wrap gap-3 lg:mt-auto lg:pt-8">
+          <button type="button" className="btn btn-primary" onClick={onCallAgain}>Call again</button>
+          <button type="button" className="btn btn-quiet" onClick={onBack}>Back to the call</button>
+        </div>
+      </section>
 
-      <h2 className="display mt-10 text-3xl">Stage by stage</h2>
-      <ul className="mt-4 space-y-5">
-        {report.stages.map((s) => (
-          <li key={s.name}>
-            <div className="flex justify-between text-lg font-bold">
-              <span>{s.name}</span>
-              <span className="tabular-nums">{s.score}/10</span>
-            </div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
-              <div className="h-full rounded-full bg-ink" style={{ width: `${s.score * 10}%` }} />
-            </div>
-            <p lang={language} className="mt-2 text-muted">{s.feedback}</p>
-          </li>
-        ))}
-      </ul>
-
-      {report.moments.length > 0 && (
-        <>
-          <h2 className="display mt-10 text-3xl">Moments to fix</h2>
-          <ul className="mt-4 space-y-4">
-            {report.moments.map((m, i) => {
-              const turn = turns[m.turn_index];
-              return (
-                <li key={i} className="rounded-2xl border-2 border-line p-4">
-                  {turn && (
-                    <>
-                      <p className="text-sm text-muted">{turn.role === "user" ? "You said" : `${buyerName} said`}</p>
-                      <p lang={language} className="text-lg">{turn.content}</p>
-                    </>
-                  )}
-                  <p lang={language} className="mt-3 font-semibold text-stop">{m.problem}</p>
-                  <p className="mt-3 text-sm text-muted">Try saying</p>
-                  <p lang={language} className="rounded-xl bg-sign/40 px-3 py-2 text-lg">{m.better_line}</p>
+      <section className="px-6 py-10 sm:px-10 lg:px-16">
+        <h2 className="display text-3xl sm:text-4xl">Focus on these next</h2>
+        <ol className="mt-4 max-w-3xl divide-y divide-line">
+          {report.points.map((p, i) => {
+            const turn = p.turn_index === null ? undefined : turns[p.turn_index];
+            return (
+              <li key={i} className="grid grid-cols-[2.5rem_1fr] py-7">
+                <span className="text-2xl font-medium text-cyan tabular-nums" aria-hidden="true">{i + 1}</span>
+                <div>
+                  <p lang={language} className="text-xl leading-snug font-semibold">{p.focus}</p>
+                  <p className="mt-4 text-mist">Try saying</p>
+                  <p lang={language} className="mt-1 border-l-2 border-magenta pl-4 text-lg leading-relaxed">{p.try_saying}</p>
                   {turn && (
                     // Replay your own line; after a buyer's line, replay your answer to it
-                    <button type="button" className="btn mt-4 border-2 border-ink" onClick={() => onRetry(turn.role === "user" ? m.turn_index : m.turn_index + 1)}>
+                    <button type="button" className="btn btn-quiet mt-5" onClick={() => onRetry(turn.role === "user" ? p.turn_index! : p.turn_index! + 1)}>
                       Retry from here
                     </button>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-
-      <div className="mt-10 flex flex-wrap justify-center gap-3">
-        <button type="button" className="btn btn-primary" onClick={onCallAgain}>Call again</button>
-        <button type="button" className="btn border-2 border-ink" onClick={onBack}>Back to the transcript</button>
-      </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
     </main>
+  );
+}
+
+// The score as a waveform: one bar for every 2.5 points, lit up to where you got
+function ScoreWave({ score }: { score: number }) {
+  return (
+    <svg viewBox="0 0 320 56" className="mt-4 w-full max-w-md" aria-hidden="true">
+      <defs>
+        <linearGradient id="score" x1="0" y1="0" x2="0" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0.1" stopColor="#22d3ee" />
+          <stop offset="0.9" stopColor="#d6249f" />
+        </linearGradient>
+      </defs>
+      {Array.from({ length: 40 }, (_, i) => {
+        const h = 10 + 42 * Math.abs(Math.sin(i * 12.9898) * Math.cos(i * 0.31));
+        return <rect key={i} x={i * 8 + 2} y={28 - h / 2} width="3" height={h} rx="1.5" fill={i * 2.5 < score ? "url(#score)" : "#453b85"} />;
+      })}
+    </svg>
   );
 }

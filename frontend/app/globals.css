@@ -1,85 +1,225 @@
 @import "tailwindcss";
 
-/* Design tokens. The look comes from India's yellow PCO phone booths:
-   sign yellow, ink navy, and red/green kept for trust and call actions only. */
+/* Design tokens: a night-indigo room lit by one waveform that runs cyan to magenta.
+   Cyan marks what you can act on; magenta belongs to the waveform. Red only ends a call. */
 @theme {
-  --color-sign: #ffcb1f;
-  --color-ink: #14213d;
-  --color-muted: #4d5872;
+  --color-night: #231c4a;
+  --color-deep: #181236;
+  --color-raised: #2f2763;
+  --color-line: #453b85;
+  --color-mist: #b9b3e0;
   --color-paper: #ffffff;
-  --color-line: #d8dbe4;
-  --color-go: #0f7b4f;
-  --color-stop: #c7362b;
+  --color-iris: #352c9e;
+  --color-cyan: #22d3ee;
+  --color-magenta: #d6249f;
+  --color-stop: #d93649;
+  --color-warn: #ffb3bd;
 }
 
 @theme inline {
-  --font-sans: var(--font-anek), system-ui, sans-serif;
+  --font-sans: var(--font-poppins), system-ui, sans-serif;
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  background: var(--color-night);
+  color: var(--color-paper);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-ink);
+  outline: 3px solid var(--color-cyan);
   outline-offset: 3px;
+}
+.on-paper :focus-visible {
+  outline-color: var(--color-iris);
 }
 
 @layer components {
-  /* Tall, narrow headline lettering, like a painted shop sign */
-  .display {
-    font-stretch: 78%;
-    font-weight: 800;
-    line-height: 1.02;
-    text-wrap: balance;
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 3rem;
-    padding: 0.5rem 1.5rem;
-    border-radius: 999px;
-    font-size: 1.125rem;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .btn-primary {
-    background: var(--color-ink);
-    color: var(--color-paper);
-  }
-
-  .btn-primary:hover {
-    background: #25365f;
-  }
-
-  /* Anything drawn on navy needs a light focus ring */
-  .on-ink :focus-visible {
-    outline-color: var(--color-sign);
-  }
+/* Headlines. Devanagari vowel signs need more room than Latin, so not too tight. */
+.display {
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.display:lang(hi),
+.display:lang(mr) {
+  line-height: 1.4;
+  letter-spacing: 0;
 }
 
-/* The one bit of motion: trust fills up to where the call starts */
-@keyframes fill {
-  from {
-    transform: scaleX(0);
-  }
+.btn {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0.75rem 1.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+.btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.btn-primary {
+  background: var(--color-cyan);
+  color: var(--color-deep);
+}
+.btn-primary:hover {
+  background: #67e3f5;
+}
+.btn-quiet {
+  border: 1.5px solid var(--color-line);
+}
+.btn-quiet:hover {
+  border-color: var(--color-mist);
+}
+
+/* The round microphone button */
+.orb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 6rem;
+  height: 6rem;
+  border: 2.5px solid transparent;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--color-deep), var(--color-deep)) padding-box,
+    linear-gradient(var(--color-cyan), var(--color-iris)) border-box;
+  color: var(--color-paper);
+  cursor: pointer;
+  transition: transform 150ms, box-shadow 200ms;
+}
+.orb:hover {
+  box-shadow: 0 0 0 8px rgb(34 211 238 / 0.12);
+}
+.orb:active {
+  transform: scale(0.96);
+}
+.orb[data-on="true"] {
+  background:
+    linear-gradient(var(--color-deep), var(--color-deep)) padding-box,
+    linear-gradient(var(--color-cyan), var(--color-magenta)) border-box;
+  box-shadow: 0 0 0 8px rgb(34 211 238 / 0.18);
+}
+.orb:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Step tabs: the open one is cut out of the white header and flows into the page below */
+.tab {
+  position: relative;
+  min-height: 3.25rem;
+  flex: 1;
+  border-radius: 1.25rem 1.25rem 0 0;
+  font-weight: 600;
+  color: var(--color-iris);
+}
+.tab:not(:disabled) {
+  cursor: pointer;
+}
+.tab[aria-current="step"] {
+  background: var(--color-night);
+  color: var(--color-cyan);
+}
+.tab[aria-current="step"]::before,
+.tab[aria-current="step"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.tab[aria-current="step"]::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 0, transparent 1.2rem, var(--color-night) 1.25rem);
+}
+.tab[aria-current="step"]::after {
+  left: 100%;
+  background: radial-gradient(circle at 100% 0, transparent 1.2rem, var(--color-night) 1.25rem);
+}
+
+/* One option in a grid divided by hairlines */
+.option {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+  gap: 1rem;
+  background: var(--color-night);
+  box-shadow: 0 0 0 1px var(--color-line);
+  padding: 1.25rem;
+  transition: background-color 150ms;
+}
+.option:hover {
+  background: #292155;
+}
+.option:has(:checked) {
+  background: var(--color-raised);
+}
+.option:has(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--color-cyan);
+  outline-offset: -3px;
+}
+.option input {
+  position: absolute;
+  opacity: 0;
+}
+.option:has(:checked) .option-title {
+  color: var(--color-cyan);
+}
+
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 2px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-deep);
+  color: var(--color-mist);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.option:has(:checked) .badge {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--color-deep), var(--color-deep)) padding-box,
+    linear-gradient(var(--color-cyan), var(--color-magenta)) border-box;
+  color: var(--color-paper);
 }
 
 .trust-fill {
-  transform-origin: left;
-  animation: fill 900ms 300ms ease-out backwards;
+  background: linear-gradient(90deg, var(--color-magenta), var(--color-cyan));
+  transition: width 500ms ease-out;
+}
+
+/* Small phones: keep the mic row in view. Sideways phones: put it beside the words instead of below. */
+@media (max-height: 700px) {
+  .orb { width: 4.75rem; height: 4.75rem; }
+  .roomy { display: none; }
+}
+}
+
+/* Outside the layer, so it wins over the flex utilities on the same element */
+@media (max-height: 500px) and (min-width: 640px) {
+  .stage {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) 5rem / minmax(0, 1fr) 20rem;
+  }
+  .stage-controls { grid-area: 1 / 2 / -1 / 3; align-self: center; padding-inline: 1rem; }
+  .stage-controls label { margin-top: 0.5rem; font-size: 0.875rem; white-space: nowrap; }
+  .stage .display { font-size: 1.5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trust-fill {
-    animation: none;
-  }
+  *, ::before, ::after { transition: none !important; animation: none !important; }
 }
