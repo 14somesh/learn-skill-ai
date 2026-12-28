@@ -201,7 +201,7 @@ async def call(ws: WebSocket):
         history = [turn.model_dump() for turn in start.history or []]
 
         await ws.send_json({"type": "ready"})
-        if start.history is None:
+        if not history:  # the browser sends [] on a new call
             opening = s["opening_line"][language]
             history.append({"role": "assistant", "content": opening})
             try:

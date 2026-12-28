@@ -40,6 +40,17 @@ class AccessTests(unittest.TestCase):
         self.gate("")
         self.assert_rejected("")
 
+    def test_new_call_with_empty_history_gets_the_opening_line(self):
+        self.gate("open-sesame")
+        with patch.object(main.BuyerVoice, "opening") as opening, \
+                self.http.websocket_connect("/ws") as ws:
+            ws.send_json({"type": "start", "scenario": "tabletap_cold_call", "code": "open-sesame", "history": []})
+            self.assertEqual(ws.receive_json(), {"type": "ready"})
+            state = ws.receive_json()
+            self.assertEqual((state["type"], len(state["history"])), ("state", 1))
+            opening.assert_awaited_once()
+            ws.send_json({"type": "end"})
+
     def test_right_code_is_accepted(self):
         self.gate("open-sesame")
         self.assertTrue(main.allowed("open-sesame"))

@@ -109,7 +109,7 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_and_unknown_decisions_preserve_trust(self):
         self.judge.side_effect = [RuntimeError("private details"), decision("unknown"), decision("relevant")]
-        await self.start(history=[])
+        await self.start()
         await self.event("ready")
         for expected in (40, 40, 45):
             await self.turn()
