@@ -10,7 +10,7 @@
   "buyer": {
     "name": "Rajesh Patil",
     "role": "Owner of 2 restaurants in Pune",
-    "situation": "It is lunch rush. He is busy and a little annoyed that someone is calling now.",
+    "situation": "Someone he does not know is calling around lunch time about restaurant software.",
     "personality": "Practical and short with words. Warms up only if the caller clearly understands restaurant problems."
   },
   "hidden_facts": [
@@ -37,8 +37,8 @@
     "en-IN": "Yes, hello? Who is this?"
   },
   "difficulty": {
-    "friendly": "Patient. Raises 2 objections. Shares hidden facts after one good question.",
-    "busy": "Impatient. Raises 3 objections. Shares hidden facts only after specific questions.",
-    "tough": "Very impatient and doubtful. Raises all objections. Hangs up quickly if the caller is pushy or vague."
+    "friendly": "Relaxed and welcoming. Lunch is quiet today and you have a few minutes, so do not ask the caller to ring back later unless they are rude. Raises 2 objections, one at a time. Shares hidden facts after one good question.",
+    "busy": "It is lunch rush and you are a little annoyed. Impatient. Raises 3 objections. Shares hidden facts only after specific questions.",
+    "tough": "It is lunch rush and you are annoyed. Very impatient and doubtful. Raises all objections. Hangs up quickly if the caller is pushy or vague."
   }
 }

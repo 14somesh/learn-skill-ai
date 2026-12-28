@@ -27,7 +27,10 @@ type Options = {
 
 const SPEECH_RMS = 0.02; // louder than this counts as speech; raise it if background noise triggers it
 const SILENCE_MS = 900; // this much quiet ends your turn
-const PRE_ROLL_CHUNKS = 3; // keep ~300 ms before speech starts so the first word isn't cut
+// Speech has to last this many ~100 ms chunks, so a click or an echo doesn't start your turn
+const START_CHUNKS = 2;
+const INTERRUPT_CHUNKS = 4; // longer while the buyer is talking
+const PRE_ROLL_CHUNKS = INTERRUPT_CHUNKS + 3; // keeps your first word, plus ~300 ms before it
 const RECONNECT_MS = 4 * 60 * 1000; // the host cuts long connections, so move to a fresh one before that
 const RETRY_MS = 10_000; // if that fails, wait this long before trying again
 const MIN_HOLD_MS = 300; // a shorter hold is a mis-tap; the backend ignores clips that short
@@ -42,6 +45,7 @@ export class CallClient {
   private player = new Audio();
   private playing = false;
   private speaking = false;
+  private loudRun = 0; // loud chunks in a row before your turn starts
   private lastLoud = 0;
   private talkingSince = 0;
   private reconnectAt = 0;
@@ -268,7 +272,8 @@ export class CallClient {
     if (!this.speaking) {
       this.preRoll.push(pcm);
       if (this.preRoll.length > PRE_ROLL_CHUNKS) this.preRoll.shift();
-      if (loud) this.beginTurn();
+      this.loudRun = loud ? this.loudRun + 1 : 0;
+      if (this.loudRun >= (this.status === "buyer-speaking" ? INTERRUPT_CHUNKS : START_CHUNKS)) this.beginTurn();
       return;
     }
 
@@ -280,6 +285,7 @@ export class CallClient {
   // You started talking: interrupt the buyer, send the buffered start of your speech
   private beginTurn() {
     this.speaking = true;
+    this.loudRun = 0;
     this.lastLoud = this.talkingSince = performance.now();
     this.skip = this.pending;
     if (this.playing) this.stopBuyer();
