@@ -5,7 +5,7 @@ import { Brand, PoweredBy } from "@/components/Icons";
 const STEPS = [
   ["Meet your buyer", "See who they are, what you are selling and what counts as a win."],
   ["Make the call", "Speak the way you would on a real call. They have doubts, and they can hang up."],
-  ["Read your report", "A score and up to four things to work on, each with a line you could say."],
+  ["Read your report", "A score and up to three things to work on, each with a line you could say."],
   ["Retry from where it slipped", "Go back to that moment with the same trust, then compare before and after."],
 ];
 
