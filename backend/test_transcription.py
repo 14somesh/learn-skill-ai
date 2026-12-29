@@ -52,7 +52,8 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stt.audio, [AUDIO["bytes"]])
         self.assertEqual(stt.closed, 1)
         self.assertEqual(turns, [])
-        self.assertEqual(events[-1], {"type": "transcript", "final": True, "text": ""})
+        nothing = {"type": "transcript", "final": True, "text": ""}
+        self.assertEqual([e for e in events if e.get("final")], [nothing, nothing])  # every turn gets an answer
 
     async def test_failed_stream_discards_its_tail_then_recovers(self):
         class FailOnce(FakeSaaras):

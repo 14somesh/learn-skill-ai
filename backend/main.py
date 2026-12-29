@@ -194,6 +194,19 @@ class CallStart(BaseModel):
     trust: int = Field(default=INITIAL_TRUST, ge=0, le=100, strict=True)
 
 
+HEARTBEAT_SECONDS = 3
+
+
+async def heartbeat(ws: WebSocket) -> None:
+    """Lets the browser tell a slow reply from a dead connection."""
+    try:
+        while True:
+            await asyncio.sleep(HEARTBEAT_SECONDS)
+            await ws.send_json({"type": "ping"})
+    except Exception:  # the socket has closed; the call itself handles that
+        pass
+
+
 @app.websocket("/ws")
 async def call(ws: WebSocket):
     await ws.accept()
@@ -203,6 +216,7 @@ async def call(ws: WebSocket):
         return
 
     trust = None
+    beat = asyncio.create_task(heartbeat(ws))
     try:
         try:
             async with asyncio.timeout(15):
@@ -277,6 +291,7 @@ async def call(ws: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
+        beat.cancel()
         if trust is not None:
             await trust.close()
         try:

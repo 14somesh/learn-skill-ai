@@ -55,6 +55,7 @@ Trust starts at **40**. If the browser supplies history, send only `ready` in re
 | `hangup` | None |
 | `limit` | None. Sent in place of `hangup` when the call reaches 80 turns. |
 | `error` | `message` |
+| `ping` | None. Sent every 3 s, so the browser can tell a slow reply from a dead connection. |
 
 #### Streaming transcription
 
@@ -106,13 +107,15 @@ Add a UTF-8 JSON file following `backend/scenarios/tabletap_cold_call.json` and 
 
 ### `POST /report`
 
-The browser sends `{scenario, language, difficulty, history}`. Return a JSON object with the following fields.
+The browser sends `{scenario, language, difficulty, history, ended_by}`. `ended_by` is `buyer` or `rep` (default). Return a JSON object with the following fields.
 
 | Field | Contract |
 | --- | --- |
-| `score` | 0–100 |
-| `outcome` | One of `demo_booked`, `not_booked`, `hung_up`. Use `demo_booked` when the rep met the scenario goal. |
-| `points` | 1 to 4 of `{focus, try_saying, turn_index}`, most important first. `turn_index` is a position in the supplied history, or null. |
+| `score` | 0–100: the share of `checks` that were done |
+| `outcome` | `demo_booked` when the `won_goal` check was done, else `hung_up` when `ended_by` is `buyer`, else `not_booked` |
+| `checks` | `{id, turn_index}` for each sales step. `turn_index` is the turn that did it, or null if missed. `answered_doubts` is left out when the buyer raised no doubt. |
+| `strengths` | Up to 3 of `{text, turn_index}` |
+| `points` | 1 to 4 of `{focus, why, try_saying, turn_index}`, most important first. `turn_index` is one of the rep's turns, or null. |
 | `summary` | Summary of the call |
 
 Send the full, nonempty `history` from the browser. Each turn has a `role` (`user` for the rep or `assistant` for the buyer) and nonblank `content`. A moment's `turn_index` starts at zero and counts both speakers, including the opening line.
@@ -139,7 +142,7 @@ The server waits up to 15 seconds for the WebSocket start message. Provider dead
 | Buyer chat | 20 s | Retry before the first sentence enters the speech queue. Avoid duplicate playback afterward. |
 | Bulbul | 10 s per sentence | Retry only the failed synthesis. |
 | Prism | 3 s | Retry in the background. Keep trust unchanged if scoring fails. |
-| Report | 45 s | Retry transient failures. Keep the usable parts of the model output. |
+| Report | 45 s for each of its two requests: scoring, then coaching based on the score | Retry transient failures. Keep the usable parts of the model output. |
 
 If a buyer reply fails, the server removes that turn and its pending trust decision. The browser can continue from the last successful state. Audio already played cannot be recalled.
 

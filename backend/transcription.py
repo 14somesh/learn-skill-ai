@@ -111,6 +111,8 @@ async def transcribed_turns(client: AsyncSarvamAI, language: str, ws: WebSocket,
         chunks = audio_chunks(ws, trust)
         first = await anext(chunks, None)
         if first is None:
+            # Too short to hold a word. Answer anyway, or the browser waits for a reply that never comes.
+            await ws.send_json({"type": "transcript", "final": True, "text": ""})
             continue
         try:
             said = await stream_turn(client, language, ws, first, chunks, keyterms)

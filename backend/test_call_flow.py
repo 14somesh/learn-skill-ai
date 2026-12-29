@@ -148,3 +148,13 @@ with patch.object(main.client.chat, "completions_v2", goodbye), c.websocket_conn
     assert state["type"] == "state" and state["history"][-1] == {"role": "assistant", "content": "Goodbye."}
     assert ws.receive_json() == {"type": "hangup"}
 print("PASS: streamed goodbye audio and history precede hangup")
+
+with patch.object(main, "HEARTBEAT_SECONDS", 0.01), c.websocket_connect("/ws") as ws:
+    ws.send_json({
+        "type": "start", "scenario": "tabletap_cold_call", "language": "en-IN", "difficulty": "busy",
+        "history": [{"role": "assistant", "content": "Hello?"}],
+    })
+    while (message := ws.receive_json())["type"] != "ping":
+        assert message == {"type": "ready"}
+    ws.send_json({"type": "end"})
+print("PASS: an idle call keeps sending pings")

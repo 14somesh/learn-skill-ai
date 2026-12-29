@@ -37,15 +37,32 @@ class ReportTests(unittest.TestCase):
             "score": 40,
             "outcome": "not_booked",
             "summary": "Introduce yourself first.",
-            "points": [{"focus": "Say who you are.", "try_saying": "Hi, I am Ravi.", "turn_index": 1}],
+            "checks": [{"id": check, "turn_index": 1 if i < 4 else None} for i, check in enumerate(reports.CHECKS)],
+            "strengths": [{"text": "You said what you sell.", "turn_index": 1}],
+            "points": [{
+                "focus": "Say who you are.", "why": "The buyer asked who was calling.",
+                "try_saying": "Hi, I am Ravi.", "turn_index": 1,
+            }],
         }
 
     def written(self, **change):
-        """The report as the model writes it: ten checks in place of the score."""
-        checks = {check: i < 4 for i, check in enumerate(reports.CHECKS)}
-        rated = {**self.report, **checks, **change}
-        rated.pop("score")
-        return rated
+        """Both answers as the model writes them: what each turn does, then the coaching.
+
+        A change named after a check moves it to that turn, or to no turn."""
+        at = {check["id"]: check["turn_index"] for check in self.report["checks"]} | {"buyer_doubt": 0}
+        at |= {key: change.pop(key) for key in list(change) if key in at}
+        turns = [
+            {"turn": i, "gist": "Speaks", "does": [label for label, turn in at.items() if turn == i]}
+            for i in range(len(self.payload["history"]))
+        ]
+        coaching = {key: self.report[key] for key in ("strengths", "points", "summary")}
+        return {"turns": turns, **coaching, **change}
+
+    def in_script(self):
+        """The same report in Devanagari, as a Hindi or Marathi caller must get it."""
+        self.report["summary"] = "आधी नाव सांगा."
+        self.report["strengths"][0]["text"] = "काय विकता ते सांगितले."
+        self.report["points"][0].update(focus="नाव सांगा.", why="कोण बोलतंय ते विचारले.", try_saying="मी TableTap मधून रवी बोलतोय.")
 
     def respond(self, content, finish="stop"):
         choice = SimpleNamespace(message=SimpleNamespace(content=content), finish_reason=finish)
@@ -54,15 +71,20 @@ class ReportTests(unittest.TestCase):
 
     def test_report_contract(self):
         for language, outcome, line in [
-            ("hi-IN", "demo_booked", "नमस्ते"),
+            ("hi-IN", "not_booked", "नमस्ते"),
             ("mr-IN", "hung_up", "नमस्कार"),
             ("en-IN", "not_booked", "Hello"),
         ]:
             with self.subTest(language=language):
+                if language != "en-IN":
+                    self.in_script()
+                else:
+                    self.report["summary"] = "Introduce yourself first."
                 self.payload["language"] = language
                 self.payload["history"][1]["content"] = line
+                self.payload["ended_by"] = "buyer" if outcome == "hung_up" else "rep"
                 expected = {**self.report, "outcome": outcome}
-                response = self.respond(json.dumps(self.written(outcome=outcome)))
+                response = self.respond(json.dumps(self.written()))
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json(), expected)
                 args = self.complete.await_args.kwargs
@@ -95,7 +117,7 @@ class ReportTests(unittest.TestCase):
     def test_small_model_mistakes_still_give_a_report(self):
         point = self.report["points"][0]
         messy = {
-            **self.written(won_goal="yes"), "outcome": "sold", "extra": 1,
+            **self.written(won_goal="yes", asked_for_goal=0, strengths=["junk", {"text": "Good", "turn_index": 0}]), "extra": 1,
             "points": [{**point, "turn_index": 9}, "junk", {"focus": ""}, {**point, "focus": "...", "try_saying": "..."}, *[point] * 5],
         }
         response = self.respond("```json\n" + json.dumps(messy) + "\n```")
@@ -103,6 +125,49 @@ class ReportTests(unittest.TestCase):
         body = response.json()
         self.assertEqual((body["score"], body["outcome"], len(body["points"])), (40, "not_booked", 4))
         self.assertIsNone(body["points"][0]["turn_index"])
+        self.assertEqual(body["strengths"], [])  # praise must point at something the rep said
+
+    def test_outcome_follows_the_checks(self):
+        self.payload["history"].append({"role": "assistant", "content": "Fine, Thursday at 4."})
+        self.payload["ended_by"] = "buyer"  # a goodbye after agreeing is still a win
+        body = self.respond(json.dumps(self.written(won_goal=2))).json()
+        self.assertEqual((body["outcome"], body["score"]), ("demo_booked", 50))
+
+    def test_a_refusal_is_never_a_win(self):
+        self.payload["history"].append({"role": "assistant", "content": "No time for a demo. Send it on WhatsApp."})
+        body = self.respond(json.dumps(self.written(won_goal=2, buyer_doubt=2))).json()
+        self.assertEqual((body["outcome"], body["score"]), ("not_booked", 40))
+
+    def test_no_doubt_raised_costs_nothing(self):
+        body = self.respond(json.dumps(self.written(buyer_doubt=None))).json()
+        self.assertNotIn("answered_doubts", [check["id"] for check in body["checks"]])
+        self.assertEqual(body["score"], 44)  # 4 of 9
+
+    def test_coaching_in_the_wrong_language_is_asked_for_again(self):
+        english = SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.written())), finish_reason="stop")
+        self.in_script()
+        marathi = SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.written())), finish_reason="stop")
+        self.payload["language"] = "mr-IN"
+        self.complete.side_effect = [SimpleNamespace(choices=[c]) for c in (english, english, marathi)]
+        self.assertEqual(self.http.post("/report", json=self.payload).json(), self.report)
+
+    def test_a_score_that_skips_turns_is_asked_for_again(self):
+        lazy = SimpleNamespace(message=SimpleNamespace(content='{"turns": []}'), finish_reason="stop")
+        good = SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.written())), finish_reason="stop")
+        self.complete.side_effect = [SimpleNamespace(choices=[c]) for c in (lazy, good, good)]
+        self.assertEqual(self.http.post("/report", json=self.payload).json(), self.report)
+
+    def test_coaching_starts_from_the_score(self):
+        self.respond(json.dumps(self.written()))
+        evidence = json.loads(self.complete.await_args.kwargs["messages"][1]["content"])
+        self.assertEqual(list(evidence["done"]), list(reports.CHECKS)[:4])
+        self.assertEqual(list(evidence["missed"]), list(reports.CHECKS)[4:])
+
+    def test_suggesting_the_reps_own_words_is_dropped(self):
+        point = self.report["points"][0]
+        echo = {**point, "try_saying": "i sell  restaurant software."}
+        body = self.respond(json.dumps(self.written(points=[echo, point]))).json()
+        self.assertEqual(body["points"], [point])
 
     def test_private_facts_are_dropped(self):
         leak = self.facts[0].upper()
@@ -125,10 +190,10 @@ class ReportTests(unittest.TestCase):
 
     def test_rejected_schema_falls_back_to_plain_request(self):
         choice = SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.written())), finish_reason="stop")
-        self.complete.side_effect = [ApiError(status_code=400), SimpleNamespace(choices=[choice])]
+        self.complete.side_effect = [ApiError(status_code=400), *[SimpleNamespace(choices=[choice])] * 2]
         response = self.http.post("/report", json=self.payload)
         self.assertEqual(response.json(), self.report)
-        self.assertNotIn("response_format", self.complete.await_args.kwargs)
+        self.assertNotIn("response_format", self.complete.await_args_list[1].kwargs)
 
     def test_no_credits_is_reported_without_a_second_attempt(self):
         self.complete.side_effect = ApiError(status_code=402)
@@ -138,10 +203,10 @@ class ReportTests(unittest.TestCase):
 
     def test_report_retries_busy_provider_once(self):
         choice = SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.written())), finish_reason="stop")
-        self.complete.side_effect = [ApiError(status_code=503), SimpleNamespace(choices=[choice])]
+        self.complete.side_effect = [ApiError(status_code=503), *[SimpleNamespace(choices=[choice])] * 2]
         response = self.http.post("/report", json=self.payload)
         self.assertEqual(response.json(), self.report)
-        self.assertEqual(self.complete.await_count, 2)
+        self.assertEqual(self.complete.await_count, 3)  # scoring twice, coaching once
         self.assertEqual(self.complete.await_args.kwargs["request_options"]["max_retries"], 0)
 
     def test_stalled_report_times_out_after_two_attempts(self):
