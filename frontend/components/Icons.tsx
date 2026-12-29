@@ -12,7 +12,7 @@ export const Brand = () => (
       </defs>
       <path d="M2.5 10v4M7.25 6.5v11M12 3v18M16.75 7.5v9M21.5 10.5v3" />
     </svg>
-    Learn Skill AI
+    PitchMate
   </span>
 );
 

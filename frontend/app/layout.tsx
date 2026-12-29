@@ -8,7 +8,7 @@ const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin", "devana
 export const viewport: Viewport = { themeColor: "#231c4a", viewportFit: "cover" };
 
 export const metadata: Metadata = {
-  title: "Learn Skill AI: practise sales calls out loud",
+  title: "PitchMate: practise sales calls out loud",
   description: "Practise sales calls with an AI buyer in Hindi, Marathi and English. Built with Sarvam AI.",
 };
 

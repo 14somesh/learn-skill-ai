@@ -1,4 +1,4 @@
-# Learn Skill AI backend
+# PitchMate backend
 
 Pravin owns the FastAPI backend. Somesh owns the frontend. The app lets sales reps practise voice calls with an AI buyer powered by Sarvam AI in Hindi (`hi-IN`), Marathi (`mr-IN`) and English (`en-IN`).
 

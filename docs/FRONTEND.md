@@ -98,32 +98,24 @@ If time runs short, never drop the live call, trust meter, report or retry.
 - Run mock mode (PowerShell, in `frontend/`): `$env:NEXT_PUBLIC_MOCK="1"; npm run dev`
 - Backend (Pravin): `/scenarios`, `/report` and `history` in `start` exist. `trust` is sent and read too.
 
-## Demo video script (about 2.5 minutes)
+## Demo video script (about 2 minutes)
 
-**Before recording**
-
-- Sarvam key set on the backend: https://learn-skill-ai.vercel.app/health must show `"key_set": true`.
-- One full rehearsal call, then one call that runs past 4 minutes to check the reconnect.
-- Record the live app, not mock mode. Use headphones so the mic doesn't pick up the buyer.
-- Mood: Busy. Language: Hindi.
+Record the live app in Hindi, mood Friendly, with headphones on. Enter the access code before recording.
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | Landing page | "New salespeople practise on real customers. Every mistake costs a lead. Learn Skill AI lets you practise the call first, out loud, in Hindi, Marathi or English." |
-| 0:15 | Pick the call, then the brief | "I'm calling Rajesh Patil. He owns two restaurants in Pune, it's lunch rush, and my goal is to book a demo." |
-| 0:30 | Live call, weak opening (line 1) | Let the buyer answer in full. "He sounds like a real busy owner, and he pushes back." |
-| 0:55 | Lines 2 and 3 | "I quoted the price too early, and his trust drops." |
-| 1:15 | End call, See your report | "The report gives a score and up to four things to fix, each with a better line." |
-| 1:40 | Retry from here on the price moment, say line 4 | "I don't start over. I go back to that moment and try again." |
-| 2:05 | Report, Before and after | "Same moment, better question." |
-| 2:20 | Language buttons on the picker | "Built on Sarvam: Saaras hears you, Sarvam 105B plays the buyer and coaches you, Bulbul speaks. Learn Skill AI." |
+| 0:00 | Landing page | "New salespeople learn on real customers, so every mistake costs a lead. PitchMate lets them practise the call first, out loud, with an AI buyer." |
+| 0:15 | Pick the restaurant call, then the brief | "I'm calling Rajesh, who owns two restaurants in Pune. My goal is to book a demo." |
+| 0:25 | The live call | The lines below. Let him finish each reply. |
+| 1:15 | End call, the report | "The report shows what I did right, what went wrong and exactly what to say next time. Every step is marked from my own words." |
+| 1:40 | Point at Retry from here | "I can go back to that moment and try it again." |
+| 1:50 | Landing page | "Built on Sarvam: Saaras listens, Sarvam 105B plays the buyer and coaches, Bulbul speaks and Prism scores. It works in Hindi, Marathi and English. This is PitchMate." |
 
 **Lines to say on the call**
 
-1. "हेलो, मैं TableTap से। हमारा सॉफ्टवेयर बहुत अच्छा है।"
-2. "इसमें बिलिंग, ऑनलाइन ऑर्डर और स्टॉक सब है।"
-3. "सिर्फ़ 1,499 रुपये महीना है, ले लीजिए।"
-4. "सर, आपके यहाँ खाने की बर्बादी का हिसाब कैसे रखते हैं?"
+1. "नमस्ते राजेश जी, मैं TableTap से बोल रहा हूँ। क्या दो मिनट बात हो सकती है?"
+2. "आप अपने रेस्टोरेंट में स्टॉक का हिसाब कैसे रखते हैं?"
+3. "TableTap में हर ऑर्डर के साथ स्टॉक अपने आप कम होता है, तो कमी और बर्बादी उसी दिन दिख जाती है।"
+4. "क्या मैं गुरुवार शाम चार बजे बीस मिनट का डेमो दिखा सकता हूँ?"
 
-The buyer is a live model, so answers differ each take. Show whatever score comes out, and only say
-"better" if it did improve.
+The buyer is a live model, so answers differ each take. Show whatever score comes out.

@@ -1,7 +1,9 @@
-# Learn Skill AI
+# PitchMate
 
 Practise sales calls out loud with an AI buyer, in Hindi, Marathi and English.
 Built with Sarvam AI.
+
+**Try it:** https://learn-skill-ai-web.vercel.app (calls need an access code, because they use Sarvam credits)
 
 ## The problem
 
@@ -15,7 +17,7 @@ person who interrupts.
 2. **Read the brief.** What you are selling, who you are calling and what counts as success.
 3. **Talk.** Speak normally. The buyer answers out loud, raises objections, can be interrupted,
    and hangs up if you push.
-4. **Read the report.** A score and up to four things to work on, each with a better line to say.
+4. **Read the report.** A score, what you did right and up to three things to fix, with better lines to say.
 5. **Retry from here.** Go back to the moment you got wrong, say it differently and compare.
 
 There are four situations: cold calls to a restaurant owner and a coaching class owner, a solar
@@ -29,7 +31,8 @@ a dropped call can be resumed, and hold to talk helps in noisy rooms.
 
 ## Built with
 
-- **Sarvam AI:** Saaras v4 (speech to text), Sarvam 105B (buyer and report), Bulbul v4-flash (voice)
+- **Sarvam AI:** Saaras v4 (speech to text), Sarvam 105B (buyer and coaching),
+  Bulbul v4-flash (voice), Prism (trust meter and scoring)
 - **Frontend:** Next.js
 - **Backend:** Python, FastAPI
 - **Hosting:** Vercel
@@ -37,7 +40,7 @@ a dropped call can be resumed, and hold to talk helps in noisy rooms.
 ```
 Browser --mic audio over WebSocket--> FastAPI --> Saaras --> Sarvam 105B --> Bulbul
 Browser <--------- buyer's voice and transcript ------------------------------+
-Browser --transcript over HTTP-----> FastAPI --> Sarvam 105B --> coaching report
+Browser --transcript over HTTP-----> FastAPI --> Prism (score) --> Sarvam 105B --> coaching report
 ```
 
 ## Run it locally
