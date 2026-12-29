@@ -26,9 +26,10 @@ export type Report = {
   score: number;
   outcome: "demo_booked" | "not_booked" | "hung_up";
   summary: string;
-  checks: { id: string; turn_index: number | null }[]; // the turn that did it; null means missed
+  skills: { id: string; score: number | null }[]; // out of 10; null means the call gave no chance to show it
+  checks: { id: string; turn_index: number | null; quality: "clear" | "weak" | null }[]; // null means missed
   strengths: { text: string; turn_index: number }[];
-  points: { focus: string; why: string; try_saying: string; turn_index: number | null }[];
+  points: { skill: string; mistake: string; fix: string; try_saying: string | null; turn_index: number | null }[];
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -148,7 +148,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
 
   if (report && showReport) {
     return (
-      <ReportScreen report={report} before={before} turns={turns} trust={trust.value} language={language} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
+      <ReportScreen report={report} before={before} turns={turns} seconds={seconds} trust={trust.value} language={language} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
     );
   }
 
@@ -239,20 +239,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           ) : (
             <div className="controls pt-4">
               <div className="mx-auto grid max-w-sm grid-cols-[1fr_auto_1fr] items-center justify-items-center">
-                {live ? (
-                  <button
-                    type="button"
-                    className="side"
-                    aria-pressed={pushToTalk}
-                    onClick={() => {
-                      setPushToTalk(!pushToTalk);
-                      call.current?.setPushToTalk(!pushToTalk);
-                    }}
-                  >
-                    <HoldIcon />
-                    <span>Hold to talk</span>
-                  </button>
-                ) : <span />}
+                <span />
 
                 {status === "idle" ? (
                   <button type="button" className="orb" aria-label="Start call" onClick={() => startCall(turns.length, before)}><MicIcon /></button>
@@ -286,7 +273,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
                     className="orb"
                     data-on={talking}
                     aria-label={orbLabel}
-                    disabled={!!hungUp || status === "thinking" || status === "connecting"}
+                    disabled={!!hungUp || status === "connecting"}
                     onClick={() => call.current?.tap()}
                   >
                     {talking ? <SendIcon /> : <MicIcon />}
@@ -305,9 +292,24 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
                   : pushToTalk ? (talking ? "Release to send" : "")
                   : talking ? "Tap to send now, or just pause"
                   : status === "buyer-speaking" ? "Speak or tap to cut in"
-                  : status === "listening" ? "Noisy room? Use hold to talk"
+                  : status === "listening" ? "Just speak, like on a phone"
                   : ""}
               </p>
+              <button
+                type="button"
+                className="hold"
+                aria-pressed={pushToTalk}
+                onClick={() => {
+                  setPushToTalk(!pushToTalk);
+                  call.current?.setPushToTalk(!pushToTalk);
+                }}
+              >
+                <HoldIcon className="size-6 shrink-0" />
+                <span className="text-left">
+                  <span className="block font-semibold">Hold to talk: {pushToTalk ? "on" : "off"}</span>
+                  <span className="block text-sm">{pushToTalk ? "Hold the mic button while you speak" : "Turn on in a noisy place"}</span>
+                </span>
+              </button>
             </div>
           )}
         </div>

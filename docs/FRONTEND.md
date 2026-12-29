@@ -29,14 +29,15 @@ Browser sends:
 
 - `{type:"start", scenario, language, difficulty, history?, trust?}`
 - binary 16 kHz 16-bit mono PCM
-- `{type:"user_done"}`
+- `{type:"turn", over}` before the audio of a turn; `over` means it began while the buyer was talking or thinking
+- `{type:"user_done", heard?}`; `heard` is how many sentences of the buyer's last reply were played, left out when all were
 - `{type:"end"}`
 
 Server sends:
 
 - `ready`
 - `transcript {final, text}`
-- `buyer_text {text}`
+- `buyer_text {text, n}` (`n` counts the sentences of one reply from 1)
 - `buyer_audio {format, audio}` (audio is base64)
 - `state {history: [{role, content}]}`
 - `trust {value: 0-100, delta, reason}`
@@ -61,9 +62,10 @@ Response:
 {
   score: 0-100,
   outcome: "demo_booked" | "not_booked" | "hung_up",
-  checks: [{id, turn_index | null}],                  // the turn that did it; null means missed
+  skills: [{id, score: 0-10 | null}],                 // null when there was no chance to show it
+  checks: [{id, turn_index | null, quality: "clear" | "weak" | null}],   // null means missed
   strengths: [{text, turn_index}],                    // up to 3
-  points: [{focus, why, try_saying, turn_index | null}],   // up to 4, most important first
+  points: [{skill, mistake, fix, try_saying | null, turn_index | null}],   // up to 3, worst first
   summary
 }
 ```

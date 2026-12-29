@@ -200,7 +200,7 @@ export class MockSocket {
 
   private say(text: string) {
     this.history.push({ role: "assistant", content: text });
-    this.emit({ type: "buyer_text", text });
+    this.emit({ type: "buyer_text", text, n: 1 });
     this.emit({ type: "buyer_audio", format: "wav", audio: beep() });
     this.emit({ type: "state", history: this.history });
   }
@@ -234,19 +234,28 @@ export function mockReport({ language, history, ended_by }: ReportRequest): Repo
   const checks = [
     "gave_name", "gave_reason", "asked_permission", "asked_about_work", "asked_about_problem",
     "explained_clearly", "linked_to_need", "answered_doubts", "asked_for_goal", "won_goal",
-  ].map((id) => ({ id, turn_index: doneAt[id] ?? null }));
+  ].map((id) => ({ id, turn_index: doneAt[id] ?? null, quality: doneAt[id] === undefined ? null : id === "explained_clearly" ? "weak" as const : "clear" as const }));
+  const marks = checks.map((c): number => (c.quality === "clear" ? 10 : c.quality === "weak" ? 5 : 0));
+  const mean = (from: number, to: number) => Math.round(marks.slice(from, to).reduce((a, b) => a + b, 0) / (to - from));
 
   return {
-    score: 10 * checks.filter((c) => c.turn_index !== null).length,
+    score: marks.reduce((a, b) => a + b, 0),
     outcome: booked ? "demo_booked" : ended_by === "buyer" ? "hung_up" : "not_booked",
     summary: booked
       ? "You booked the demo. Next time, find the problem's cost before talking about price."
       : "The demo is not booked yet. Dig into his problem, then ask for a day and time.",
+    skills: [
+      { id: "opening", score: mean(0, 3) },
+      { id: "needs", score: mean(3, 5) },
+      { id: "explaining", score: mean(5, 7) },
+      { id: "doubts", score: mean(7, 8) },
+      { id: "closing", score: mean(8, 10) },
+    ],
     checks,
     strengths: userTurns[1] === undefined ? [] : [{ turn_index: userTurns[1], text: "You asked how he works before you pitched." }],
     points: [
-      { turn_index: userTurns[0] ?? null, focus: "Respect that he is busy.", why: "He told you to say it quickly.", try_saying: script.better[0] },
-      { turn_index: userTurns[2] ?? null, focus: "Give the value before the price.", why: "He compared the price with the machine he already has.", try_saying: script.better[1] },
+      { skill: "opening", turn_index: userTurns[0] ?? null, mistake: "You never said your name or company.", fix: "Introduce yourself first", try_saying: script.better[0] },
+      { skill: "explaining", turn_index: userTurns[2] ?? null, mistake: "You gave the price before the value.", fix: "Value before price", try_saying: script.better[1] },
     ],
   };
 }
