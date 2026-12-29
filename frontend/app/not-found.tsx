@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Brand } from "@/components/Icons";
+import { Brand, PoweredBy } from "@/components/Icons";
 
 export default function NotFound() {
   return (
@@ -10,6 +10,7 @@ export default function NotFound() {
         <p className="mt-3 max-w-md text-lg text-mist">The link may be old or mistyped. You can still start a practice call.</p>
         <Link href="/practice" className="btn btn-primary mt-8">Choose your call</Link>
       </div>
+      <PoweredBy className="text-mist" />
     </main>
   );
 }

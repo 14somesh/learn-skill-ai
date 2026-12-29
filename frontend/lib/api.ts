@@ -7,9 +7,14 @@ export const BACKEND_WS = process.env.NEXT_PUBLIC_BACKEND_WS ?? "ws://localhost:
 // ws://host/ws -> http://host, wss://host/ws -> https://host
 const BACKEND_HTTP = BACKEND_WS.replace(/^ws/, "http").replace(/\/ws\/?$/, "");
 
-// Typed on the brief page; the backend checks it before spending credits
-export const accessCode = () => localStorage.getItem("accessCode") ?? "";
-export const saveAccessCode = (code: string) => localStorage.setItem("accessCode", code.trim());
+// Typed on the brief page before each call; the backend checks it before spending credits.
+// Kept in memory only, for the call, its reconnects and its report. Never stored in the browser.
+let typedCode = "";
+export const accessCode = () => typedCode;
+export const saveAccessCode = (code: string) => {
+  typedCode = code.trim();
+  localStorage.removeItem("accessCode"); // left behind by earlier versions
+};
 
 export type Scenario = {
   id: string;

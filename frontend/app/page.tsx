@@ -1,6 +1,6 @@
 import Link from "next/link";
 import BuyerPickup from "@/components/BuyerPickup";
-import { Brand } from "@/components/Icons";
+import { Brand, PoweredBy } from "@/components/Icons";
 
 const STEPS = [
   ["Meet your buyer", "See who they are, what you are selling and what counts as a win."],
@@ -41,9 +41,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="bg-paper text-[#544d80]">
-        <p className="px-gutter pb-10">Built with Sarvam AI for Hindi, Marathi and English calls.</p>
-      </footer>
+      <PoweredBy className="bg-paper pb-10 text-[#544d80]" />
     </main>
   );
 }

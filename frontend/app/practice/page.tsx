@@ -4,8 +4,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import CallScreen from "@/components/CallScreen";
-import { Brand } from "@/components/Icons";
-import { accessCode, getScenarios, MOCK, saveAccessCode, Scenario } from "@/lib/api";
+import { Brand, PoweredBy } from "@/components/Icons";
+import { getScenarios, MOCK, saveAccessCode, Scenario } from "@/lib/api";
 
 const LANGUAGES: Record<string, { name: string; glyph: string }> = {
   "hi-IN": { name: "हिन्दी", glyph: "हि" },
@@ -25,6 +25,12 @@ const Mood = ({ bars }: { bars: number[] }) => (
     {bars.map((h, i) => <path key={i} d={`M${4 + i * 6} ${16 - h / 2}v${h}`} />)}
   </svg>
 );
+
+// Next keeps this page alive when you go elsewhere, typed code included. The ref is attached again each
+// time the page is shown, so the box always starts empty.
+const startEmpty = (box: HTMLInputElement | null) => {
+  if (box) box.value = "";
+};
 
 export default function Practice() {
   const [scenarios, setScenarios] = useState<Scenario[]>();
@@ -175,12 +181,12 @@ export default function Practice() {
               <label className="flex w-full items-center gap-4 sm:mr-auto sm:w-auto">
                 <span className="shrink-0 font-semibold">Access code</span>
                 <input
+                  ref={startEmpty}
                   type="password"
                   autoComplete="off"
                   placeholder="From the team"
                   required={process.env.NODE_ENV === "production"} // a local backend may run without one
                   className="h-13 w-full min-w-0 rounded-full border-[1.5px] border-line bg-deep px-5 placeholder:text-mist sm:w-52"
-                  defaultValue={accessCode()}
                   onChange={(e) => saveAccessCode(e.target.value)}
                 />
               </label>
@@ -190,6 +196,7 @@ export default function Practice() {
           </Bar>
         </form>
       )}
+      <PoweredBy className="py-3 text-mist" />
     </main>
   );
 }

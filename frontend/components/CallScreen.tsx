@@ -2,7 +2,7 @@
 
 // Live call: what is being said now, the waveform and the mic button, with the transcript alongside.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EndIcon, HoldIcon, MicIcon, SendIcon, TranscriptIcon } from "@/components/Icons";
+import { EndIcon, HoldIcon, MicIcon, PoweredBy, SendIcon, TranscriptIcon } from "@/components/Icons";
 import ReportScreen, { Before } from "@/components/ReportScreen";
 import Waveform from "@/components/Waveform";
 import { BACKEND_WS, getReport, Report, Scenario } from "@/lib/api";
@@ -39,6 +39,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const [turns, setTurns] = useState<Turn[]>([]);
   const [partial, setPartial] = useState(""); // your words as you say them
   const [trust, setTrust] = useState(START_TRUST);
+  const [trustMoved, setTrustMoved] = useState(false); // the starting trust is not earned, so it isn't shown
   const [hungUp, setHungUp] = useState<"" | "buyer" | "limit">("");
   const [showTranscript, setShowTranscript] = useState(false); // phones only; always there on wide screens
   const [lost, setLost] = useState(false);
@@ -86,7 +87,10 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     const retrying = keep < turns.length;
     const startTrust = !keep ? START_TRUST.value : retrying ? (trustAt.current[keep] ?? trust.value) : trust.value;
     if (!keep) trustAt.current = {};
-    if (!keep || retrying) setSeconds(0);
+    if (!keep || retrying) {
+      setSeconds(0);
+      setTrustMoved(startTrust !== START_TRUST.value);
+    }
     setBefore(from);
     setLost(false);
     setError("");
@@ -112,7 +116,10 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
       onStatus: setStatus,
       onTranscript: (t) => setTurns([...t]),
       onPartial: setPartial,
-      onTrust: setTrust,
+      onTrust: (t) => {
+        setTrust(t);
+        if (t.delta) setTrustMoved(true);
+      },
       onHangup: setHungUp,
       onError: setError,
     });
@@ -142,13 +149,15 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     setShowReport(true);
   }
 
+  const shownTrust = trustMoved ? trust.value : null;
+
   function retry(cut: number) {
-    startCall(cut, { cut, score: report!.score, trust: trust.value, line: turns[cut]?.content });
+    startCall(cut, { cut, score: report!.score, trust: shownTrust, line: turns[cut]?.content });
   }
 
   if (report && showReport) {
     return (
-      <ReportScreen report={report} before={before} turns={turns} seconds={seconds} trust={trust.value} language={language} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
+      <ReportScreen report={report} before={before} turns={turns} seconds={seconds} trust={shownTrust} language={language} onRetry={retry} onCallAgain={() => startCall()} onBack={() => setShowReport(false)} />
     );
   }
 
@@ -189,10 +198,10 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           <p className="roomy text-mist">{role}</p>
           <div className="mt-4 flex items-center gap-3">
             <span id="trust-label" className="shrink-0 text-mist">Trust in you</span>
-            <div role="meter" aria-labelledby="trust-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={trust.value} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-              <div className="trust-fill h-full rounded-full" style={{ width: `${trust.value}%` }} />
+            <div role="meter" aria-labelledby="trust-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={shownTrust ?? 0} aria-valuetext={shownTrust === null ? "Not known yet" : undefined} className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+              <div className="trust-fill h-full rounded-full" style={{ width: `${shownTrust ?? 0}%` }} />
             </div>
-            <span className="shrink-0 font-semibold tabular-nums">{trust.value}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{shownTrust ?? "–"}</span>
           </div>
           <p className="mt-1 min-h-6 text-mist" aria-live="polite">
             {trust.delta !== 0 && <b className={trust.delta > 0 ? "text-cyan" : "text-warn"}>{trust.delta > 0 ? "+" : ""}{trust.delta} </b>}
@@ -215,7 +224,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           )}
         </div>
 
-        <Waveform level={level} waiting={status === "thinking" || status === "connecting" || status === "reconnecting"} className="my-1 h-[22dvh] max-h-64 min-h-16 shrink-0" />
+        <Waveform level={level} waiting={status === "thinking" || status === "connecting" || status === "reconnecting"} className="my-1 h-[calc(22dvh-1.125rem)] max-h-64 min-h-16 shrink-0" />
 
         <div className="stage-controls px-gutter pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
           <p className="text-lg font-medium" aria-live="polite">{heading}</p>
@@ -312,6 +321,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
               </button>
             </div>
           )}
+          <PoweredBy className="mt-1.5 -mb-2 text-mist" />
         </div>
       </div>
 

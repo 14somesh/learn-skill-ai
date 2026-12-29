@@ -16,6 +16,10 @@ export const Brand = () => (
   </span>
 );
 
+export const PoweredBy = ({ className = "" }) => (
+  <footer className={`text-center text-sm ${className}`}>Powered by Sarvam AI</footer>
+);
+
 export const MicIcon = ({ className = "size-9" }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true" {...line}>
     <rect x="8.75" y="2.75" width="6.5" height="11.5" rx="3.25" />

@@ -2,16 +2,17 @@
 
 // Coaching report for one finished call.
 import { useEffect, useRef } from "react";
+import { Brand, PoweredBy } from "@/components/Icons";
 import type { Report } from "@/lib/api";
 import type { Turn } from "@/lib/callClient";
 
 // What the last attempt looked like, when this call was a retry of it
-export type Before = { cut: number; score: number; trust: number; line?: string };
+export type Before = { cut: number; score: number; trust: number | null; line?: string };
 
 type Props = {
   report: Report;
   before?: Before;
-  trust: number;
+  trust: number | null; // null when nothing you said changed it
   turns: Turn[];
   seconds: number;
   language: string;
@@ -73,6 +74,7 @@ export default function ReportScreen({ report, before, turns, seconds, trust, la
     <main className="px-gutter min-h-dvh py-8">
       <div className="mx-auto max-w-6xl space-y-4">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="w-full"><Brand /></div>
           <h1 className="display text-statement">Your call report</h1>
           <button type="button" className="btn btn-quiet" onClick={openGuide}>How to read this report</button>
         </header>
@@ -129,10 +131,10 @@ export default function ReportScreen({ report, before, turns, seconds, trust, la
           <div className="min-w-0 flex-1">
             <p className="text-lg">
               <b className={`font-semibold ${report.outcome === "demo_booked" ? "text-cyan" : "text-warn"}`}>{OUTCOME[report.outcome]}</b>
-              <span className="text-mist"> · {clock(seconds)} call · trust {trust}/100</span>
+              <span className="text-mist"> · {clock(seconds)} call{trust !== null && ` · trust ${trust}/100`}</span>
             </p>
             <p lang={language} className="mt-1 text-lg">{report.summary}</p>
-            {before && <p className="mt-2 text-mist">Last try: score {before.score}, trust {before.trust}. This try: score {report.score}, trust {trust}.</p>}
+            {before && <p className="mt-2 text-mist">Last try: score {before.score}{before.trust !== null && `, trust ${before.trust}`}. This try: score {report.score}{trust !== null && `, trust ${trust}`}.</p>}
           </div>
           <div className="flex flex-wrap gap-3 sm:flex-col">
             <button type="button" className="btn btn-primary" onClick={onCallAgain}>Call again</button>
@@ -155,6 +157,8 @@ export default function ReportScreen({ report, before, turns, seconds, trust, la
           </ul>
         </section>
       </div>
+
+      <PoweredBy className="mt-8 text-mist" />
 
       <dialog
         ref={guide}
