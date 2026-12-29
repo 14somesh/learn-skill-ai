@@ -9,6 +9,7 @@ from websockets.exceptions import ConnectionClosedError
 T = TypeVar("T")
 REPORT_SECONDS = 45
 TRUST_SECONDS = 3
+SCORE_SECONDS = 10
 CHAT_SECONDS = 20
 VOICE_SECONDS = 10
 STT_SECONDS = 10

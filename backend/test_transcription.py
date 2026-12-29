@@ -9,8 +9,7 @@ from fastapi import WebSocketDisconnect
 
 from fake_saaras import FakeSaaras
 import reliability
-from transcription import transcribed_turns
-from trust import CallTrust
+from transcription import Spoken, transcribed_turns
 
 
 AUDIO = {"bytes": bytes(9600)}
@@ -19,7 +18,7 @@ END = {"text": json.dumps({"type": "end"})}
 
 
 class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
-    async def run_turns(self, stt, messages, language="hi-IN"):
+    async def run_turns(self, stt, messages, language="hi-IN", buyer=""):
         incoming = asyncio.Queue()
         for msg in messages:
             incoming.put_nowait(msg)
@@ -28,8 +27,8 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
         turns = []
         async with asyncio.timeout(3):
             with self.assertRaises(WebSocketDisconnect):
-                async for text in transcribed_turns(client, language, ws, CallTrust(40)):
-                    turns.append(text)
+                async for turn in transcribed_turns(client, language, ws, lambda: buyer):
+                    turns.append(turn)
         return turns, [call.args[0] for call in ws.send_json.await_args_list]
 
     async def test_languages_and_session_options(self):
@@ -40,10 +39,10 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(stt.sessions, [{
                     "language_code": language, "model": "saaras:v4", "mode": "codemix" if language == "en-IN" else "verbatim",
                     "endpointing": "manual", "encoding": "linear16", "sample_rate": "16000",
-                    "stream_type": "fast", "keyterms": None,
+                    "stream_type": "fast",
                 }])
-                self.assertEqual(turns, [text])
-                self.assertEqual(events, [{"type": "transcript", "final": True, "text": text}])
+                self.assertEqual(turns, [Spoken(text)])
+                self.assertEqual(events, [])
                 self.assertEqual(stt.closed, 1)
 
     async def test_short_audio_and_blank_final_do_not_trigger_buyer(self):
@@ -51,9 +50,16 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
         turns, events = await self.run_turns(stt, [{"bytes": bytes(9598)}, DONE, AUDIO, DONE, END])
         self.assertEqual(stt.audio, [AUDIO["bytes"]])
         self.assertEqual(stt.closed, 1)
-        self.assertEqual(turns, [])
-        nothing = {"type": "transcript", "final": True, "text": ""}
-        self.assertEqual([e for e in events if e.get("final")], [nothing, nothing])  # every turn gets an answer
+        self.assertEqual(turns, [Spoken(), Spoken()])  # every turn gets an answer
+
+    async def test_buyers_own_voice_from_the_speaker_is_ignored(self):
+        over = {"text": json.dumps({"type": "turn", "over": True})}
+        done = {"text": json.dumps({"type": "user_done", "heard": 1})}
+        for final, expected in (("busy right now", ""), ("One minute, please", "One minute, please")):
+            stt = FakeSaaras(final=final, partial=final)
+            turns, events = await self.run_turns(stt, [over, AUDIO, done, END], buyer="I am busy right now.")
+            self.assertEqual(turns, [Spoken(expected, over=True, heard=1)])
+            self.assertEqual(bool(events), bool(expected))  # no live words either
 
     async def test_failed_stream_discards_its_tail_then_recovers(self):
         class FailOnce(FakeSaaras):
@@ -64,8 +70,8 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         stt = FailOnce()
         turns, events = await self.run_turns(stt, [AUDIO, AUDIO, DONE, AUDIO, DONE, END])
-        self.assertEqual(turns, [stt.final])
-        self.assertEqual([e["type"] for e in events], ["error", "transcript"])
+        self.assertEqual(turns, [Spoken(), Spoken(stt.final)])
+        self.assertEqual([e["type"] for e in events], ["error"])
         self.assertNotIn("private details", events[0]["message"])
         self.assertEqual(stt.closed, 2)
 
@@ -78,7 +84,7 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         stt = RejectAudio(partial="Hello")
         turns, events = await self.run_turns(stt, [AUDIO, DONE, END])
-        self.assertEqual(turns, [])
+        self.assertEqual(turns, [Spoken()])
         self.assertEqual(events[-1]["type"], "error")
         self.assertNotIn("private details", events[-1]["message"])
         self.assertEqual(stt.closed, 1)
@@ -100,7 +106,7 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
         stt = SlowStart()
         with patch.object(reliability, "STT_SECONDS", 0.05):
             turns, _ = await self.run_turns(stt, [AUDIO, DONE, END])
-        self.assertEqual(turns, [stt.final])
+        self.assertEqual(turns, [Spoken(stt.final)])
         self.assertEqual(stt.closed, 2)
         self.assertEqual(stt.audio, [AUDIO["bytes"]])
 
@@ -113,15 +119,15 @@ class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
         stt = MissingEnd()
         with patch.object(reliability, "STT_SECONDS", 0.05):
             turns, events = await self.run_turns(stt, [AUDIO, DONE, END])
-        self.assertEqual(turns, [])
+        self.assertEqual(turns, [Spoken()])
         self.assertIn("timed out", events[0]["message"])
         self.assertEqual(stt.closed, 1)
 
     async def test_bad_control_frame_does_not_break_the_next_turn(self):
         stt = FakeSaaras()
         turns, events = await self.run_turns(stt, [{"text": "{"}, AUDIO, DONE, END])
-        self.assertEqual(turns, [stt.final])
-        self.assertEqual([e["type"] for e in events], ["error", "transcript"])
+        self.assertEqual(turns, [Spoken(stt.final)])
+        self.assertEqual([e["type"] for e in events], ["error"])
 
 
 if __name__ == "__main__":

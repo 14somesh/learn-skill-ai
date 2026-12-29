@@ -11,7 +11,6 @@
       "Test marks and notices reach every parent from one place"
     ]
   },
-  "keyterms": ["ClassMitra", "free trial", "batch", "attendance", "fees"],
   "rep_goal": "Get her to agree to a free 7-day trial with a start date",
   "buyer": {
     "name": "Sunita Deshmukh",
@@ -22,15 +21,128 @@
   },
   "today_setup": "You keep attendance and fees in a notebook. You send notices in a WhatsApp group for parents. One assistant helps you.",
   "hidden_facts": [
-    "About 25 parents pay the fees late every month",
-    "She spends every Sunday calling parents about fees",
-    "Two students left last year because parents felt uninformed",
-    "Her assistant is not comfortable with computers"
+    {
+      "say": "About 25 parents pay the fees late every month",
+      "when": [
+        "fee",
+        "late",
+        "pay",
+        "payment",
+        "उशिर",
+        "उशीर",
+        "पेमेंट",
+        "फी",
+        "फीस",
+        "लेट"
+      ]
+    },
+    {
+      "say": "She spends every Sunday calling parents about fees",
+      "when": [
+        "fee",
+        "payment",
+        "sunday",
+        "पेमेंट",
+        "फी",
+        "फीस"
+      ]
+    },
+    {
+      "say": "Two students left last year because parents felt uninformed",
+      "when": [
+        "left",
+        "parent",
+        "अभिभावक",
+        "छोड़",
+        "पालक",
+        "पेरेंट",
+        "पैरेंट",
+        "माता",
+        "सोड"
+      ]
+    },
+    {
+      "say": "Her assistant is not comfortable with computers",
+      "when": [
+        "assistant",
+        "computer",
+        "staff",
+        "असिस्टेंट",
+        "कंप्यूटर",
+        "सहायक",
+        "स्टाफ"
+      ]
+    }
   ],
   "objections": [
-    "A notebook and a WhatsApp group work fine for you (only once they talk about managing the class)",
-    "You worry parents will find another app annoying (only once they mention an app)",
-    "You want to think about it and call back yourself"
+    {
+      "say": "A notebook and a WhatsApp group work fine for you",
+      "when": [
+        "fee",
+        "payment",
+        "पेमेंट",
+        "फी",
+        "फीस",
+        "class",
+        "student",
+        "attendance",
+        "batch",
+        "क्लास",
+        "छात्र",
+        "स्टूडेंट",
+        "हाजिरी",
+        "अटेंडेंस",
+        "बैच",
+        "विद्यार्थी",
+        "हजेरी"
+      ]
+    },
+    {
+      "say": "You worry parents will find another app annoying",
+      "when": [
+        "parent",
+        "पैरेंट",
+        "पेरेंट",
+        "अभिभावक",
+        "पालक",
+        "माता"
+      ]
+    },
+    {
+      "say": "You want to think about it and call back yourself",
+      "when": [
+        "cost",
+        "demo",
+        "fee",
+        "month",
+        "offer",
+        "price",
+        "product",
+        "rs",
+        "rupee",
+        "service",
+        "show",
+        "trial",
+        "ऑफर",
+        "किंमत",
+        "कीमत",
+        "खर्च",
+        "ट्रायल",
+        "डेमो",
+        "दाखव",
+        "दाम",
+        "दिखा",
+        "प्रोडक्ट",
+        "फीस",
+        "महिन्या",
+        "महीने",
+        "रुपए",
+        "रुपये",
+        "शुल्क",
+        "सर्विस",
+        "₹"
+      ]
+    }
   ],
   "win_condition": "She agrees to a free 7-day trial with a start date",
   "voices": {
@@ -52,10 +164,23 @@
     {
       "today": "A parent argued with you about fees this morning. If the caller talks about fees or parents, it matters to you.",
       "opening_line": {
-        "hi-IN": "हैलो, जी बोलिए, कौन?",
-        "mr-IN": "हॅलो, हां बोला, कोण?",
+        "hi-IN": "हैलो, जी, कौन बोल रहा है?",
+        "mr-IN": "हॅलो, हां, कोण?",
         "en-IN": "Hello, yes, who's calling?"
-      }
+      },
+      "when": [
+        "fee",
+        "parent",
+        "payment",
+        "अभिभावक",
+        "पालक",
+        "पेमेंट",
+        "पेरेंट",
+        "पैरेंट",
+        "फी",
+        "फीस",
+        "माता"
+      ]
     },
     {
       "today": "Exams are close and your head is full of them. If the caller offers something new, you wonder about the timing.",
@@ -63,15 +188,54 @@
         "hi-IN": "जी, नमस्ते। कौन बोल रहे हैं?",
         "mr-IN": "हां, नमस्कार. कोण बोलतंय?",
         "en-IN": "Yes, hello. Who is speaking?"
-      }
+      },
+      "when": [
+        "app",
+        "demo",
+        "digital",
+        "offer",
+        "product",
+        "service",
+        "show",
+        "software",
+        "system",
+        "trial",
+        "अॅप",
+        "एप",
+        "ऐप",
+        "ऑफर",
+        "ट्रायल",
+        "डिजिटल",
+        "डेमो",
+        "दाखव",
+        "दिखा",
+        "प्रोडक्ट",
+        "सर्विस",
+        "सिस्टम",
+        "सॉफ्ट",
+        "ॲप"
+      ]
     },
     {
       "today": "Your assistant struggled with an online form yesterday. If the caller offers an app, you wonder who will run it.",
       "opening_line": {
-        "hi-IN": "हैलो? जी, सुनाई दे रहा है।",
-        "mr-IN": "हॅलो? हां, ऐकू येतंय.",
-        "en-IN": "Hello? Yes, I can hear you."
-      }
+        "hi-IN": "हैलो? जी, आप कौन?",
+        "mr-IN": "हॅलो? आपण कोण?",
+        "en-IN": "Hello? Who's that?"
+      },
+      "when": [
+        "app",
+        "digital",
+        "software",
+        "system",
+        "अॅप",
+        "एप",
+        "ऐप",
+        "डिजिटल",
+        "सिस्टम",
+        "सॉफ्ट",
+        "ॲप"
+      ]
     }
   ]
 }

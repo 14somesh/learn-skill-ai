@@ -1,5 +1,6 @@
 """Offline checks for trust updates during WebSocket calls."""
 import asyncio
+import json
 import os
 import unittest
 from types import SimpleNamespace as Obj
@@ -62,6 +63,59 @@ class TrustTests(unittest.IsolatedAsyncioTestCase):
         await self.incoming.put({"text": '{"type":"user_done"}'})
         for kind in ("transcript", "buyer_text", "buyer_audio", "state"):
             await self.event(kind)
+
+    async def say(self, text, **done):
+        main.client.speech_to_text_realtime_streaming.final = text
+        await self.incoming.put({"bytes": bytes(32000)})
+        await self.incoming.put({"text": json.dumps({"type": "user_done", **done})})
+
+    async def until(self, kind):
+        while (message := await asyncio.wait_for(self.outgoing.get(), 2))["type"] != kind:
+            pass
+        return message
+
+    async def test_going_on_after_a_pause_is_one_turn(self):
+        chat, thinking = main.client.chat.completions_v2, asyncio.Event()
+
+        async def stalled_once(**kwargs):
+            if thinking.is_set():
+                return fake_stream("Go on.")
+            thinking.set()
+            await asyncio.Event().wait()
+
+        chat.side_effect = stalled_once
+        await self.start()
+        await self.say("Hi, this is Ravi")
+        await asyncio.wait_for(thinking.wait(), 2)
+        await self.say("from TableTap", heard=0)
+        history = (await self.until("state"))["history"]
+        self.assertEqual([t["content"] for t in history], ["Hello?", "Hi, this is Ravi from TableTap", "Go on."])
+        self.assertEqual(self.judge.await_args.kwargs["state"]["rep_replied"], "Hi, this is Ravi from TableTap")
+
+    async def test_buyer_remembers_only_what_was_heard(self):
+        main.client.chat.completions_v2.side_effect = [fake_stream("I am busy. Call me later."), fake_stream("Fine.")]
+        await self.start()
+        await self.say("Hello")
+        await self.until("state")
+        await self.say("One minute please", heard=1)
+        history = (await self.until("state"))["history"]
+        self.assertEqual([t["content"] for t in history], ["Hello?", "Hello", "I am busy.", "One minute please", "Fine."])
+
+    async def test_noise_does_not_disturb_the_reply(self):
+        release = asyncio.Event()
+
+        async def slow(**kwargs):
+            await release.wait()
+            return fake_stream("I am here.")
+
+        main.client.chat.completions_v2.side_effect = slow
+        await self.start()
+        await self.say("Hello")
+        self.assertEqual((await self.until("transcript"))["text"], "Hello")
+        await self.say("", heard=0)
+        self.assertEqual((await self.until("transcript"))["text"], "")
+        release.set()
+        self.assertEqual((await self.until("state"))["history"][-1]["content"], "I am here.")
 
     async def test_pending_decisions_do_not_block_next_turn_and_apply_in_order(self):
         release = asyncio.Event()

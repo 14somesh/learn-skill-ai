@@ -39,7 +39,8 @@ The browser sends JSON control messages and binary audio frames.
 | --- | --- |
 | `start` | `{type:"start", scenario, language, difficulty, history?, trust?, code?}` |
 | Binary audio | 16 kHz, 16-bit, mono PCM |
-| `user_done` | `{type:"user_done"}` |
+| `turn` | `{type:"turn", over}` before a turn's audio. `over` means it began while the buyer was talking or thinking. |
+| `user_done` | `{type:"user_done", heard?}`. `heard` is how many sentences of the last reply were played; left out when all were. |
 | `end` | `{type:"end"}` |
 
 Trust starts at **40**. If the browser supplies history, send only `ready` in response to `start`. Skip the opening line.
@@ -48,7 +49,7 @@ Trust starts at **40**. If the browser supplies history, send only `ready` in re
 | --- | --- |
 | `ready` | None |
 | `transcript` | `final`, `text` |
-| `buyer_text` | `text` |
+| `buyer_text` | `text`, `n` (the sentence's number within one reply, from 1) |
 | `buyer_audio` | `format`, `audio` (base64) |
 | `state` | `history: [{role, content}]` |
 | `trust` | `value` (0–100), `delta`, `reason` |
@@ -63,6 +64,9 @@ The browser keeps sending raw 16 kHz, 16-bit mono PCM. The backend buffers the f
 
 - A `transcript` with `final: false` is a replaceable preview. The final transcript uses `verbatim` for Hindi and Marathi and `codemix` for English, so spelling or script may change.
 - On `user_done`, the backend signals speech end and session end, then drains the response through `session.end`. Only nonempty final text enters history, buyer chat and Prism.
+- The backend keeps listening while a reply is on its way. New words cancel the reply: sentences the caller did not hear are forgotten, and if none were heard the new words join the previous turn. A turn with no words changes nothing.
+- A turn with `over` whose words are mostly the buyer's own is speaker echo and counts as no words.
+- No keyterms are sent to Saaras. They make it hear those words in noise.
 - Failed streams produce an `error` and discard the rest of that turn. The next turn starts a fresh session. Ending the call mid-turn closes the active stream.
 
 Run `.\.venv\Scripts\python.exe test_transcription.py -v` and `.\.venv\Scripts\python.exe test_call_flow.py` from `backend/`. These tests exercise the installed SDK over an in-memory fake socket. Live recognition quality and latency remain untested.
@@ -103,6 +107,8 @@ Return an array of public scenario objects with exactly these fields.
 
 Add a UTF-8 JSON file following `backend/scenarios/tabletap_cold_call.json` and restart or redeploy the backend. Files load at startup in filename order. Use a unique `id` for each scenario. If omitted, the filename without `.json` supplies the ID. Use the returned ID as `scenario` in the WebSocket start message.
 
+Each entry in `objections` and `hidden_facts`, each variant, and `buyer.knows` has a `when` list: word beginnings, in all three languages and both scripts. The buyer is told that entry only after the caller has used one of them, so it cannot bring the topic up first.
+
 `product` contains `name`, `what_it_does` and `price`. The `languages` array lists language codes with both a voice and an opening line, in voice order.
 
 ### `POST /report`
@@ -111,11 +117,12 @@ The browser sends `{scenario, language, difficulty, history, ended_by}`. `ended_
 
 | Field | Contract |
 | --- | --- |
-| `score` | 0–100: the share of `checks` that were done |
+| `score` | 0–100: the average mark of `checks` (clear 10, weak 5, missed 0) |
+| `skills` | `{id, score}` for opening, needs, explaining, doubts and closing. 0–10, or null when there was no chance to show it. |
 | `outcome` | `demo_booked` when the `won_goal` check was done, else `hung_up` when `ended_by` is `buyer`, else `not_booked` |
-| `checks` | `{id, turn_index}` for each sales step. `turn_index` is the turn that did it, or null if missed. `answered_doubts` is left out when the buyer raised no doubt. |
+| `checks` | `{id, turn_index, quality}` for each sales step. `quality` is `clear`, `weak`, or null if missed. Prism judges each turn on its own. `answered_doubts` is left out when the buyer raised no doubt the rep could still answer. |
 | `strengths` | Up to 3 of `{text, turn_index}` |
-| `points` | 1 to 4 of `{focus, why, try_saying, turn_index}`, most important first. `turn_index` is one of the rep's turns, or null. |
+| `points` | 1 to 3 of `{skill, mistake, fix, try_saying, turn_index}`, worst first, one per skill. Prism checks each `try_saying` against the product facts; an untrue one is rewritten once, then null. `turn_index` is one of the rep's turns, or null. |
 | `summary` | Summary of the call |
 
 Send the full, nonempty `history` from the browser. Each turn has a `role` (`user` for the rep or `assistant` for the buyer) and nonblank `content`. A moment's `turn_index` starts at zero and counts both speakers, including the opening line.
@@ -142,7 +149,7 @@ The server waits up to 15 seconds for the WebSocket start message. Provider dead
 | Buyer chat | 20 s | Retry before the first sentence enters the speech queue. Avoid duplicate playback afterward. |
 | Bulbul | 10 s per sentence | Retry only the failed synthesis. |
 | Prism | 3 s | Retry in the background. Keep trust unchanged if scoring fails. |
-| Report | 45 s for each of its two requests: scoring, then coaching based on the score | Retry transient failures. Keep the usable parts of the model output. |
+| Report | 10 s per turn for scoring with Prism, then 45 s for coaching with `sarvam-105b`, which starts from the score | Retry transient failures. Keep the usable parts of the model output. |
 
 If a buyer reply fails, the server removes that turn and its pending trust decision. The browser can continue from the last successful state. Audio already played cannot be recalled.
 

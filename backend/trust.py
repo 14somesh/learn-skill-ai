@@ -74,34 +74,16 @@ class CallTrust:
         # Snapshot before the buyer's reply is appended.
         self.pending.append(asyncio.create_task(judge(client, history.copy())))
 
-    async def receive(self, ws: WebSocket) -> dict | None:
-        """Race incoming audio against the oldest decision, after sending the reply."""
-        if not self.pending:
-            return await ws.receive()
-
-        incoming = asyncio.create_task(ws.receive())
-        try:
-            while self.pending:
-                first = self.pending[0]
-                await asyncio.wait((incoming, first), return_when=asyncio.FIRST_COMPLETED)
-                if not first.done():
-                    return incoming.result()
-                change, reason = self.pending.popleft().result()
-                previous = self.value
-                self.value = max(0, min(100, previous + change))
-                delta = self.value - previous
-                await ws.send_json({"type": "trust", "value": self.value, "delta": delta, "reason": reason})
-                if change < 0 and self.value <= HANGUP_THRESHOLD:
-                    await ws.send_json({"type": "hangup"})
-                    return None
-            return await incoming
-        finally:
-            if not incoming.done():
-                incoming.cancel()
-                await asyncio.gather(incoming, return_exceptions=True)
+    async def publish(self, ws: WebSocket) -> bool:
+        """Send the oldest decision, which must be finished. True if the buyer has had enough."""
+        change, reason = self.pending.popleft().result()
+        previous = self.value
+        self.value = max(0, min(100, previous + change))
+        await ws.send_json({"type": "trust", "value": self.value, "delta": self.value - previous, "reason": reason})
+        return change < 0 and self.value <= HANGUP_THRESHOLD
 
     async def discard_last(self) -> None:
-        # The current turn cannot be published until receive() runs again.
+        # Nothing is published while a reply is on its way, so the last one belongs to that reply.
         task = self.pending.pop()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

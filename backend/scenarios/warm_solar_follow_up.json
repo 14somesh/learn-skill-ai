@@ -11,27 +11,149 @@
       "Paying in 12 parts means no single big collection from residents"
     ]
   },
-  "keyterms": ["SuryaRoof", "quote", "solar", "committee meeting", "maintenance"],
   "rep_goal": "Get a slot to present at the next society committee meeting",
   "buyer": {
     "name": "Anil Kulkarni",
     "gender": "man",
     "role": "Secretary of an 80-flat housing society in Pune",
     "situation": "He received your quote last week and has not replied.",
-    "knows": "You received a rooftop solar quote from a company called SuryaRoof last week: Rs 6 lakh for 10 kW, payable in 12 parts. You only glanced at it. Until the caller says so, you do not know this call is about it.",
+    "knows": {
+      "say": "You received a rooftop solar quote from a company called SuryaRoof last week: Rs 6 lakh for 10 kW, payable in 12 parts. You only glanced at it.",
+      "when": [
+        "quotation",
+        "quote",
+        "rooftop",
+        "solar",
+        "surya",
+        "कोट",
+        "सूर्य",
+        "सोलर",
+        "सौर"
+      ]
+    },
     "personality": "Polite, retired bank officer. Careful, likes facts, and dislikes being rushed."
   },
   "today_setup": "The society runs entirely on grid electricity and has no solar. An electrician comes when something breaks. A committee of 7 decides on spending.",
   "hidden_facts": [
-    "The committee fought over the last big expense and is nervous about another",
-    "The common electricity bill is about Rs 45,000 a month",
-    "Another vendor quoted a lower price without maintenance",
-    "The committee meets on the first Sunday of every month"
+    {
+      "say": "The committee fought over the last big expense and is nervous about another",
+      "when": [
+        "committee",
+        "concern",
+        "कमिटी",
+        "कमेटी",
+        "चिंता",
+        "समिती"
+      ]
+    },
+    {
+      "say": "The common electricity bill is about Rs 45,000 a month",
+      "when": [
+        "bill",
+        "electric",
+        "electricity",
+        "invoice",
+        "power",
+        "बिजली",
+        "बिल",
+        "लाइट",
+        "वीज"
+      ]
+    },
+    {
+      "say": "Another vendor quoted a lower price without maintenance",
+      "when": [
+        "another",
+        "compare",
+        "maintenance",
+        "other",
+        "vendor",
+        "दुसर",
+        "दूसर",
+        "मेंटेनेंस",
+        "मेन्टेनन्स"
+      ]
+    },
+    {
+      "say": "The committee meets on the first Sunday of every month",
+      "when": [
+        "meet",
+        "meeting",
+        "बैठक",
+        "मीटिंग"
+      ]
+    }
   ],
   "objections": [
-    "Rs 6 lakh is a lot for the society (only once the quote comes up)",
-    "Residents will never agree",
-    "You need time to read the quote properly"
+    {
+      "say": "Rs 6 lakh is a lot for the society",
+      "when": [
+        "cost",
+        "fee",
+        "month",
+        "price",
+        "quotation",
+        "quote",
+        "rooftop",
+        "rs",
+        "rupee",
+        "solar",
+        "surya",
+        "किंमत",
+        "कीमत",
+        "कोट",
+        "खर्च",
+        "दाम",
+        "फीस",
+        "महिन्या",
+        "महीने",
+        "रुपए",
+        "रुपये",
+        "शुल्क",
+        "सूर्य",
+        "सोलर",
+        "सौर",
+        "₹"
+      ]
+    },
+    {
+      "say": "Residents will never agree",
+      "when": [
+        "approve",
+        "demo",
+        "offer",
+        "product",
+        "resident",
+        "service",
+        "show",
+        "society",
+        "trial",
+        "ऑफर",
+        "ट्रायल",
+        "डेमो",
+        "दाखव",
+        "दिखा",
+        "प्रोडक्ट",
+        "रहिवासी",
+        "सर्विस",
+        "सोसाइटी",
+        "सोसायटी"
+      ]
+    },
+    {
+      "say": "You need time to read the quote properly",
+      "when": [
+        "quotation",
+        "quote",
+        "rooftop",
+        "solar",
+        "surya",
+        "कोट",
+        "सूर्य",
+        "सोलर",
+        "सौर"
+      ]
+    }
   ],
   "win_condition": "He gives a slot at the next committee meeting",
   "voices": {
@@ -40,9 +162,9 @@
     "en-IN": "deven_en_conversation"
   },
   "opening_line": {
-    "hi-IN": "हैलो, कुलकर्णी बोल रहा हूँ।",
-    "mr-IN": "हॅलो, कुलकर्णी बोलतोय.",
-    "en-IN": "Hello, Kulkarni speaking."
+    "hi-IN": "हैलो, कुलकर्णी बोल रहा हूँ। कौन?",
+    "mr-IN": "हॅलो, कुलकर्णी बोलतोय. कोण?",
+    "en-IN": "Hello, Kulkarni speaking. Who is this?"
   },
   "difficulty": {
     "friendly": "Relaxed, having tea, happy to talk. Has up to 2 doubts about what the caller says, one at a time. Shares hidden facts after one good question.",
@@ -56,23 +178,62 @@
         "hi-IN": "हैलो, जी, कौन बोल रहे हैं?",
         "mr-IN": "हॅलो, हां, कोण बोलतंय?",
         "en-IN": "Hello, yes, who is this?"
-      }
+      },
+      "when": [
+        "bill",
+        "electric",
+        "electricity",
+        "invoice",
+        "power",
+        "बिजली",
+        "बिल",
+        "लाइट",
+        "वीज"
+      ]
     },
     {
       "today": "A neighbour's society had trouble with its solar panels. If the caller talks about solar, you ask what happens when something breaks.",
       "opening_line": {
-        "hi-IN": "हाँ जी, कुलकर्णी। बोलिए।",
-        "mr-IN": "हां, कुलकर्णी. बोला.",
-        "en-IN": "Yes, Kulkarni here. Go ahead."
-      }
+        "hi-IN": "हाँ जी, कुलकर्णी। आप कौन?",
+        "mr-IN": "हां, कुलकर्णी. आपण कोण?",
+        "en-IN": "Yes, Kulkarni here. Who's calling?"
+      },
+      "when": [
+        "quotation",
+        "quote",
+        "rooftop",
+        "solar",
+        "surya",
+        "कोट",
+        "सूर्य",
+        "सोलर",
+        "सौर"
+      ]
     },
     {
       "today": "The chairman dislikes new spending. If it comes to a decision, you worry about convincing him.",
       "opening_line": {
-        "hi-IN": "नमस्ते, कहिए।",
-        "mr-IN": "नमस्कार, बोला.",
-        "en-IN": "Good afternoon, tell me."
-      }
+        "hi-IN": "नमस्ते, कौन बोल रहे हैं?",
+        "mr-IN": "नमस्कार, कोण बोलतंय?",
+        "en-IN": "Good afternoon, who is this?"
+      },
+      "when": [
+        "chairman",
+        "committee",
+        "decide",
+        "decision",
+        "owner",
+        "partner",
+        "who else",
+        "कमिटी",
+        "कमेटी",
+        "ठरव",
+        "निर्णय",
+        "पार्टनर",
+        "फैसला",
+        "भागीदार",
+        "समिती"
+      ]
     }
   ]
 }

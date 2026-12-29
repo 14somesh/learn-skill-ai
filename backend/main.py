@@ -124,10 +124,10 @@ async def ws_ping(ws: WebSocket):
         pass
 
 
-def todays_buyer(s: dict, language: str, history: list[dict]) -> str:
+def todays_buyer(s: dict, language: str, history: list[dict]) -> dict | None:
     """The call's opening line says which variant this is, so it survives reconnects and retries."""
     first = history[0]["content"] if history else ""
-    return next((v["today"] for v in s.get("variants", []) if v["opening_line"][language] == first), "")
+    return next((v for v in s.get("variants", []) if v["opening_line"][language] == first), None)
 
 
 # Hindi, Marathi and English question words. Hindi and Marathi transcripts carry no question mark.
@@ -137,48 +137,76 @@ QUESTION = re.compile(
     r"what|how|which|who|where|why|when|do|does|did|is|are|tell)(?!\S)", re.IGNORECASE)
 
 
-def buyer_prompt(s: dict, language: str, difficulty: str, today: str = "", said: str = "") -> str:
+# Asking about a problem, not being polite: "no problem" and "sorry to trouble you" don't count
+PROBLEM = re.compile(
+    r"(?<!no )problem|difficult|challenge|issue|trouble(?! you)|goe?s? wrong|दिक्कत|समस्या|परेशानी|मुश्किल|तकलीफ|अडचण|त्रास(?!\s*दे)",
+    re.IGNORECASE)
+HOW_THEY_WORK = re.compile(
+    r"(?<!\S)(?:how|what|which|कैसे|कैसा|कैसी|क्या|कौन\S*|कसे|कसं|कसा|कशी|काय|कोणत\S*)(?!\S).*"
+    r"(?:use|manage|handle|track|orders|bills|stock|attendance|fees|records|"
+    r"रखते|रखती|इस्तेमाल|चलाते|चलाती|बनाते|बनाती|संभाल|सँभाल|ठेवत|वापर|चालव|सांभाळ|बनव)",
+    re.IGNORECASE)
+
+
+def unlocked(item: dict, said: str) -> bool:
+    """True once the caller has used one of the words that make this relevant."""
+    def pattern(word: str) -> str:
+        # Short English words must match whole, or "app" would match "appointment"
+        end = r"(?:s|es|d|ed|ing)?(?![a-z])" if word.isascii() and len(word) <= 4 else ""
+        return rf"(?<![\w\u0900-\u097f]){re.escape(word)}{end}"
+
+    return any(re.search(pattern(word), said, re.IGNORECASE) for word in item["when"])
+
+
+def buyer_prompt(s: dict, language: str, difficulty: str, history: list[dict]) -> str:
+    """What the buyer knows at this point in the call.
+
+    A model told "do not mention X" still mentions X. So anything the caller has not touched
+    on yet is left out, and the buyer cannot bring it up."""
     lang = LANGUAGE_NAMES.get(language, "English")
     b = s["buyer"]
-    # A buyer who has been handed these blurts them out when pitched, so only a question brings them in
-    private = "There are problems in your work that you have not mentioned. Do not hint at them."
-    if QUESTION.search(said):
-        private = (
-            "Your hidden facts. Reveal one, and only one, and only if the caller just asked about exactly that:\n"
-            + "\n".join(f"- {fact}" for fact in s["hidden_facts"])
-        )
-    knows = b.get("knows", "You have never heard of the caller, their company or their product.")
-    return f"""You are {b['name']}, a {b['gender']}. {b['role']}. Your phone has just rung and you picked up.
+    turns = [turn["content"] for turn in history if turn["role"] == "user"]
+    said, latest = " . ".join(turns), turns[-1] if turns else ""
+
+    if "knows" in b and not unlocked(b["knows"], said):
+        said = latest = ""  # until they say what this is about, nothing else they say can be connected to it
+
+    known = []
+    if HOW_THEY_WORK.search(said) or PROBLEM.search(said):
+        known.append(f"How you work today, which never changes during the call: {s['today_setup']}")
+    if "knows" in b and unlocked(b["knows"], said):
+        known.append(b["knows"]["say"])
+    today = todays_buyer(s, language, history)
+    if today and unlocked(today, said):
+        known.append(f"On your mind today: {today['today']}")
+    doubts = [item["say"] for item in s["objections"] if unlocked(item, said)]
+    if doubts:
+        known.append("Doubts you may raise, one at a time, only when they fit what the caller just said:\n- " + "\n- ".join(doubts))
+    if QUESTION.search(latest):
+        facts = [f["say"] for f in s["hidden_facts"] if unlocked(f, latest) or PROBLEM.search(latest)]
+        if facts:
+            known.append("If the caller's question is about one of these, tell them that one and no other:\n- " + "\n- ".join(facts))
+
+    return f"""You are {b['name']}, a {b['gender']}. {b['role']}. Your phone rang, you said hello, and you do not know who is calling.
 Personality: {b['personality']}
-Difficulty: {s['difficulty'].get(difficulty, s['difficulty']['busy'])}
-On your mind today (your private mood; do not bring it up unless the conversation reaches it): {today or 'Nothing special.'}
+Mood: {s['difficulty'].get(difficulty, s['difficulty']['busy'])}
 
-How you work today, which never changes during the call: {s['today_setup']}
-
-{knows} Beyond that, you know only what the caller has said on this call. Never mention their product, its features or its price before they do.
-Talk only about what the caller has actually said and your own life and work. Do not bring up new topics about what they might be offering, and do not guess what they are going to say next.
-
-{private}
-
-Concerns you have. Raise them only after you know who is calling and why, one at a time:
-- """ + "\n- ".join(s["objections"]) + f"""
-
+You know nothing about why they are calling except what they have said on this call. You have no idea what they sell until they tell you.
+""" + "".join(f"\n{item}\n" for item in known) + f"""
 Rules:
+- Answer what the caller just said, and only that. Never bring up a product, a price, a problem, an offer or a topic they have not mentioned. Never guess what they want.
+- If they have not said who they are, ask who is speaking. If they have but not why they called, ask what it is about. Once they have told you, remember it and never ask again.
+- If they only greet you, greet them back and ask who is speaking. Nothing more.
+- Only if their words truly make no sense, say you did not catch it and ask them to repeat. A clear sentence always gets a real answer, even a short or annoyed one.
 - Speak only in {lang}, the way people really talk on the phone, with the grammar a {b['gender']} uses for themselves. Mixing in common English words is fine.
 - Write {lang} in its own script (Devanagari for Hindi and Marathi).
 - Reply with only the words you say out loud: usually one short sentence, never more than two. No lists, no stage directions, no emojis.
-- You are talking to the caller, so say "you" to them. Talk like a real person on a phone. Answer what the caller just said before anything else.
 - Let your reaction follow what they say: warm up to a specific, useful answer; question a vague claim; say so when something does not fit you.
-- If they only greet you, greet them back and ask who is speaking. Nothing more.
-- The line is not perfect: a word may reach you as another that sounds like it, such as "code" for "quote". If the meaning is clear from the call, carry on as if you heard it right. If it is not, ask them to say it again.
-- If they ask how you work today or what you use now, answer honestly and briefly from how you work today.
-- Never repeat a sentence you have already said.
-- Difficulty and mood set your tone. Do not describe them or narrate what you are doing, unless you need it to cut the call short.
-- Write numbers as digits, such as 120. Keep every number, amount and time period exactly as given here or as the caller said it. Remember who the caller is once they have told you.
-- To a broad question about your work, give a broad answer without your problems.
-- Never help the caller sell. React like a real person in the mood given under Difficulty.
-- Only if the caller has said why they called and is then repeatedly pushy or rude, say a short goodbye and end your reply with [HANGUP]. Never hang up over greetings or words you could not understand.
-- Never suggest a next step. If the caller proposes one, agree only if they have convinced you it helps you, and repeat the day and time they said."""
+- Never repeat a sentence or an excuse you have already given, such as being busy. Do not describe your mood.
+- Write numbers as digits, such as 120. Keep every number, amount and time exactly as the caller said it.
+- If they ask about your work, answer honestly and briefly. If you were not told a detail here, say you do not know it offhand.
+- Never help the caller sell and never suggest a next step. If they propose one, agree only if they have convinced you it helps you, and repeat the day and time they said. If they gave no time, never talk as if they had.
+- Only if the caller has said why they called and is then repeatedly pushy or rude, say a short goodbye and end your reply with [HANGUP]. Never hang up over greetings or words you could not understand."""
 
 
 MAX_TURNS = 80  # both sides together; stops a forgotten call from using up credits
@@ -215,7 +243,7 @@ async def call(ws: WebSocket):
         await ws.close()
         return
 
-    trust = None
+    trust = listening = replying = None
     beat = asyncio.create_task(heartbeat(ws))
     try:
         try:
@@ -266,11 +294,13 @@ async def call(ws: WebSocket):
                 return
             await ws.send_json({"type": "state", "history": history})
 
-        today = todays_buyer(s, language, history)
-        async for said in transcribed_turns(client, language, ws, trust, s.get("keyterms", [])):
-            history.append({"role": "user", "content": said})
-            trust.submit(client, history)
-            system = {"role": "system", "content": buyer_prompt(s, language, difficulty, today, said)}
+        def buyer_said() -> str:
+            last = next((t["content"] for t in reversed(history) if t["role"] == "assistant"), "")
+            return " ".join([last, *buyer.sentences])
+
+        async def answer() -> bool:
+            """The buyer's reply to the last turn. True if it ends the call."""
+            system = {"role": "system", "content": buyer_prompt(s, language, difficulty, history)}
             try:
                 reply, hangup = await buyer.reply(BUYER_MODEL, [system, *history])
             except Exception as exc:
@@ -282,16 +312,70 @@ async def call(ws: WebSocket):
                 )
                 cause = "timed out" if timed_out else "was interrupted"
                 await ws.send_json({"type": "error", "message": f"Buyer reply {cause}. Please repeat your turn."})
-            else:
-                history.append({"role": "assistant", "content": reply})
-                await ws.send_json({"type": "state", "history": history})
-                if hangup or len(history) >= MAX_TURNS:
-                    await ws.send_json({"type": "hangup" if hangup else "limit"})
+                return False
+            history.append({"role": "assistant", "content": reply})
+            await ws.send_json({"type": "state", "history": history})
+            if hangup or len(history) >= MAX_TURNS:
+                await ws.send_json({"type": "hangup" if hangup else "limit"})
+                return True
+            return False
+
+        # Listening never stops, so the caller can carry on or cut in while a reply is on its way.
+        turns = transcribed_turns(client, language, ws, buyer_said)
+        listening = asyncio.create_task(anext(turns))
+        while True:
+            waiting = {listening}
+            if replying:
+                waiting.add(replying)
+            elif trust.pending:
+                waiting.add(trust.pending[0])
+            await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+
+            if replying:
+                if replying.done():
+                    ended, replying = replying.result(), None
+                    if ended:
+                        break
+                    continue
+            elif trust.pending and trust.pending[0].done():
+                if await trust.publish(ws):
+                    await ws.send_json({"type": "hangup"})
                     break
+                continue
+
+            turn = listening.result()
+            listening = asyncio.create_task(anext(turns))
+            said = turn.text
+            if said:
+                cut_off = replying is not None
+                if replying:
+                    replying.cancel()
+                    await asyncio.gather(replying, return_exceptions=True)
+                    replying = None
+                    if history[-1]["role"] == "user":
+                        history.append({"role": "assistant", "content": ""})
+                # The buyer must remember only what the caller heard. The first hello always counts.
+                if (cut_off or (turn.heard is not None and buyer.sentences)) and len(history) > 1:
+                    heard = buyer.sentences[:turn.heard]
+                    history.pop()
+                    if heard:
+                        history.append({"role": "assistant", "content": " ".join(heard)})
+                    else:  # they paused and went on: it is all one turn
+                        said = f"{history.pop()['content']} {said}"
+                        if trust.pending:
+                            await trust.discard_last()
+            await ws.send_json({"type": "transcript", "final": True, "text": said})
+            if said:
+                history.append({"role": "user", "content": said})
+                trust.submit(client, history)
+                replying = asyncio.create_task(answer())
     except WebSocketDisconnect:
         pass
     finally:
-        beat.cancel()
+        tasks = [task for task in (beat, listening, replying) if task]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         if trust is not None:
             await trust.close()
         try:

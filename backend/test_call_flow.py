@@ -110,8 +110,8 @@ with c.websocket_connect("/ws") as ws:
     assert ws.receive_json()["final"] is False
     ws.send_json({"type": "user_done"})
     assert ws.receive_json() == {"type": "transcript", "final": True, "text": stt.final}
-    for sentence in ("Abhi busy hoon.", "Jaldi boliye, kya hai?"):
-        assert ws.receive_json() == {"type": "buyer_text", "text": sentence}
+    for n, sentence in enumerate(("Abhi busy hoon.", "Jaldi boliye, kya hai?"), 1):
+        assert ws.receive_json() == {"type": "buyer_text", "text": sentence, "n": n}
         assert ws.receive_json()["type"] == "buyer_audio"
     state = ws.receive_json()
     assert state["type"] == "state" and state["history"][1] == {"role": "user", "content": stt.final}
@@ -142,7 +142,7 @@ with patch.object(main.client.chat, "completions_v2", goodbye), c.websocket_conn
     ws.send_json({"type": "user_done"})
     assert ws.receive_json()["final"] is False
     assert ws.receive_json()["final"] is True
-    assert ws.receive_json() == {"type": "buyer_text", "text": "Goodbye."}
+    assert ws.receive_json() == {"type": "buyer_text", "text": "Goodbye.", "n": 1}
     assert ws.receive_json()["type"] == "buyer_audio"
     state = ws.receive_json()
     assert state["type"] == "state" and state["history"][-1] == {"role": "assistant", "content": "Goodbye."}

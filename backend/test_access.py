@@ -56,12 +56,12 @@ class AccessTests(unittest.TestCase):
         for variant in scenario["variants"]:
             for language, line in variant["opening_line"].items():
                 history = [{"role": "assistant", "content": line}]
-                self.assertEqual(main.todays_buyer(scenario, language, history), variant["today"])
-        self.assertEqual(main.todays_buyer(scenario, "en-IN", []), "")
+                self.assertEqual(main.todays_buyer(scenario, language, history)["today"], variant["today"])
+        self.assertEqual(main.todays_buyer(scenario, "en-IN", []), None)
 
     def test_buyer_is_not_told_what_is_being_sold(self):
         scenario = main.SCENARIOS["tabletap_cold_call"]
-        prompt = main.buyer_prompt(scenario, "hi-IN", "friendly")
+        prompt = main.buyer_prompt(scenario, "hi-IN", "friendly", [])
         product = scenario["product"]
         for private in (product["name"], product["what_it_does"], product["price"], *product["how_it_helps"]):
             self.assertNotIn(private, prompt)
@@ -79,18 +79,40 @@ class AccessTests(unittest.TestCase):
                 for language in languages:
                     lines = [v["opening_line"][language] for v in scenario["variants"]]
                     self.assertEqual(len(lines), len(set(lines)))
-                    prompt = main.buyer_prompt(scenario, language, "friendly")
+                    prompt = main.buyer_prompt(scenario, language, "friendly", [])
                     self.assertNotIn(scenario["rep_goal"], prompt)
                     if name != "tabletap_cold_call":
                         self.assertNotIn("restaurant", prompt)
 
-    def test_buyer_gets_private_facts_only_when_asked(self):
+    def prompt(self, scenario, *said):
+        opening = {"role": "assistant", "content": scenario["variants"][0]["opening_line"]["hi-IN"]}
+        return main.buyer_prompt(scenario, "hi-IN", "busy", [opening, *({"role": "user", "content": s} for s in said)])
+
+    def test_buyer_knows_nothing_the_caller_has_not_mentioned(self):
         for scenario in main.SCENARIOS.values():
-            fact = scenario["hidden_facts"][0]
-            for said in ("Order एक बार enter होता है वही kitchen और bill दोनों में जाता है", "We make billing easy.", "आम्ही app बनवतो"):
-                self.assertNotIn(fact, main.buyer_prompt(scenario, "hi-IN", "friendly", said=said))
-            for said in ("आप stock कैसे रखते हैं", "How do you track stock", "तुम्ही stock कसा ठेवता"):
-                self.assertIn(fact, main.buyer_prompt(scenario, "hi-IN", "friendly", said=said))
+            private = [i["say"] for i in (*scenario["objections"], *scenario["hidden_facts"])]
+            private += [v["today"] for v in scenario["variants"]] + [scenario["today_setup"], scenario["product"]["name"]]
+            if "knows" in scenario["buyer"]:
+                private.append(scenario["buyer"]["knows"]["say"])
+            for said in ([], ["Hello"], ["नमस्ते, मैं रवि बोल रहा हूँ।"], ["Hi, this is Ravi. Do you have one minute?"], ["हाँ"]):
+                prompt = self.prompt(scenario, *said)
+                for secret in private:
+                    self.assertNotIn(secret, prompt, (scenario["id"], said))
+
+    def test_topics_unlock_what_the_buyer_knows(self):
+        tabletap = main.SCENARIOS["tabletap_cold_call"]
+        waste, machine = tabletap["hidden_facts"][0]["say"], tabletap["objections"][0]["say"]
+        for said in ("आप stock कैसे रखते हैं", "How do you track stock", "तुम्ही स्टॉक कसा ठेवता"):
+            self.assertIn(waste, self.prompt(tabletap, said))
+            self.assertIn(tabletap["today_setup"], self.prompt(tabletap, said))
+        self.assertNotIn(waste, self.prompt(tabletap, "We track stock for you."))  # a pitch is not a question
+        for said in ("आमचं सॉफ्टवेअर सगळ्यात बेस्ट आहे", "Can I book an appointment?", "No problem, can I call later?", "महिन्याला 1499 रुपये"):
+            self.assertNotIn("billing machine", self.prompt(tabletap, said), said)
+            self.assertNotIn(waste, self.prompt(tabletap, said), said)
+        self.assertIn(machine, self.prompt(tabletap, "हमारा बिलिंग सॉफ्टवेयर है।", "ठीक है"))  # and it stays unlocked
+        solar = main.SCENARIOS["solar_follow_up"]
+        self.assertNotIn("45,000", self.prompt(solar, "आपका बिजली का बिल कितना है?"))  # who is this, though?
+        self.assertIn(solar["buyer"]["knows"]["say"], self.prompt(solar, "मैंने सोलर का कोटेशन भेजा था"))
 
     def test_each_person_can_have_their_own_code(self):
         self.gate("asha-1234, ravi-5678,")

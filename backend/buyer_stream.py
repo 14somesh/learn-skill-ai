@@ -20,6 +20,7 @@ BOUNDARY = re.compile(r"[!?।…]+|(?<!\d)\.+|(?<=\d)\.(?=\D)")
 class BuyerVoice:
     def __init__(self, client: AsyncSarvamAI, ws: WebSocket, language: str, voice: str):
         self.client = client
+        self.sentences: list[str] = []  # of the current reply, as sent to the browser
         self.ws = ws
         self.language = language
         self.voice = voice
@@ -41,9 +42,10 @@ class BuyerVoice:
             await self.ws.send_json({"type": "buyer_audio", "format": "wav", "audio": clip})
 
     async def opening(self, text: str) -> None:
-        await self.ws.send_json({"type": "buyer_text", "text": text})
+        self.sentences = [s for s in re.split(r"(?<=[.!?।])\s+", text.strip()) if s]
+        await self.ws.send_json({"type": "buyer_text", "text": text, "n": 1})
         async with asyncio.TaskGroup() as group:
-            clips = [group.create_task(self.synthesize(s)) for s in re.split(r"(?<=[.!?।])\s+", text.strip()) if s]
+            clips = [group.create_task(self.synthesize(s)) for s in self.sentences]
             for task in clips:
                 await self.send_audio(await task)
 
@@ -51,11 +53,13 @@ class BuyerVoice:
         # Synthesis can overlap, but a later clip must never overtake an earlier one.
         if previous is not None:
             await previous
-        await self.ws.send_json({"type": "buyer_text", "text": sentence})
+        self.sentences.append(sentence)
+        await self.ws.send_json({"type": "buyer_text", "text": sentence, "n": len(self.sentences)})
         await self.send_audio(await audio)
 
     async def reply(self, model: str, messages: list[dict]) -> tuple[str, bool]:
         previous = None
+        self.sentences = []
         async with asyncio.TaskGroup() as group:
             def enqueue(sentence: str) -> None:
                 nonlocal previous
