@@ -5,7 +5,7 @@ import { MockSocket } from "./mock";
 
 export type Turn = { role: "user" | "assistant"; content: string };
 export type Trust = { value: number; delta: number; reason: string };
-export type CallStatus = "idle" | "connecting" | "buyer-speaking" | "listening" | "you-speaking" | "thinking" | "ended";
+export type CallStatus = "idle" | "connecting" | "reconnecting" | "buyer-speaking" | "listening" | "you-speaking" | "thinking" | "ended";
 
 type Options = {
   url: string;
@@ -21,7 +21,7 @@ type Options = {
   onError: (msg: string) => void;
   onTrust: (trust: Trust) => void;
   onHangup: (why: "buyer" | "limit") => void; // the buyer hung up, or the call reached its longest length
-  onLost: () => void; // the connection failed; the call can be resumed from its history
+  onLost: () => void; // reconnecting failed too; the call can be resumed from its history
   // Fired once your words are transcribed: where your turn sits in history, and the trust going into it
   onRepTurn: (index: number, trust: number) => void;
 };
@@ -51,8 +51,12 @@ const INTERRUPT_CHUNKS = 3; // longer while the buyer is talking
 const PRE_ROLL_CHUNKS = INTERRUPT_CHUNKS + 3; // keeps your first word, plus ~300 ms before it
 const RECONNECT_MS = 4 * 60 * 1000; // the host cuts long connections, so move to a fresh one before that
 const RETRY_MS = 10_000; // if that fails, wait this long before trying again
-const MIN_HOLD_MS = 300; // a shorter hold is a mis-tap; the backend ignores clips that short
-const REPLY_TIMEOUT_MS = 30_000; // no answer for this long means the connection is dead
+const CONNECT_MS = 10_000; // a new connection that isn't ready by now has failed
+const RECOVER_MS = [0, 1000, 2000, 4000, 8000]; // waits before each try at replacing a dropped connection
+const SILENT_MS = 8000; // the backend pings every 3 s, so this much silence means the connection is dead
+
+// A turn the buyer has not finished answering. If the connection drops, it is sent again on the next one.
+type Unanswered = { audio: ArrayBuffer[]; sent: boolean };
 
 const ENVELOPE_MS = 50;
 
@@ -87,15 +91,17 @@ export class CallClient {
   private partial = ""; // your words so far this turn
   private loudRun = 0; // loud chunks in a row before your turn starts
   private lastLoud = 0;
-  private talkingSince = 0;
   private reconnectAt = 0;
   private watchdog?: ReturnType<typeof setTimeout>;
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  private live = false; // this.ws is ready to use
+  private tries = 0; // reconnects since the backend last answered
   private pushToTalk: boolean;
   private preRoll: ArrayBuffer[] = [];
   private status: CallStatus = "idle";
   private hungUp = false;
-  // The reply arrives a sentence at a time and ends with "state" or "error"
-  private pending = 0; // replies still on their way
+  // Oldest first. Each is answered a sentence at a time, ending with "state" or "error".
+  private unanswered: Unanswered[] = [];
   private skip = 0; // of those, the ones you talked over: don't play them
   private stopped = false;
   private trust: number;
@@ -127,17 +133,27 @@ export class CallClient {
       this.o.onError("The microphone stopped working. Check it, then call again.");
       this.stop();
     };
-    window.addEventListener("offline", this.drop);
-    this.ws = this.connect();
-    if (!this.history.length) this.pending = 1; // the opening line
-    this.expectReply();
-    this.reconnectAt = performance.now() + RECONNECT_MS;
+    if (!this.history.length) this.unanswered.push({ audio: [], sent: true }); // the opening line
+    this.open(this.adopt, this.recover);
   }
 
-  // Opens a socket that starts from the current history. It is either this.ws or its replacement.
-  private connect(): WebSocket {
+  // Opens a socket that starts from the current history, and hands it over once the backend is ready.
+  // `failed` runs if it never gets that far.
+  private open(ready: (ws: WebSocket, turns: number) => void, failed: () => void) {
     const ws = MOCK ? (new MockSocket() as unknown as WebSocket) : new WebSocket(this.o.url);
-    const sent = this.history.length;
+    const history = [...this.history];
+    let waiting = true;
+    const settle = () => {
+      waiting = false;
+      clearTimeout(timer);
+    };
+    const fail = () => {
+      if (!waiting) return;
+      settle();
+      ws.close();
+      failed();
+    };
+    const timer = setTimeout(fail, CONNECT_MS);
     ws.onopen = () =>
       ws.send(JSON.stringify({
         type: "start",
@@ -145,28 +161,92 @@ export class CallClient {
         scenario: this.o.scenario,
         language: this.o.language,
         difficulty: this.o.difficulty,
-        history: this.history.slice(0, sent),
+        history,
         trust: this.trust,
       }));
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (ws === this.ws) this.onMessage(m);
-      else if (m.type === "ready") this.takeOver(ws, sent);
+      if (ws === this.ws) {
+        this.heard(m.type);
+        this.onMessage(m);
+      } else if (waiting && m.type === "ready") {
+        settle();
+        ready(ws, history.length);
+      } else if (waiting && m.type === "error") {
+        // The backend refused the call, such as a wrong access code. Trying again won't help.
+        settle();
+        ws.close();
+        if (this.live || this.stopped) return; // only a spare connection; the call carries on
+        this.o.onError(m.message as string);
+        this.stop();
+      }
     };
-    // A replacement that fails is ignored: the current call carries on and we try again
-    ws.onclose = () => { if (ws === this.ws) this.drop(); };
-    return ws;
+    ws.onclose = () => {
+      if (ws === this.ws) this.recover();
+      else fail();
+    };
   }
 
-  // Swaps in the replacement socket, unless a turn started while it was connecting
-  private takeOver(next: WebSocket, sent: number) {
-    const idle = !this.stopped && this.status === "listening" && !this.speaking && this.history.length === sent;
-    if (!idle) return next.close();
-    const old = this.ws!;
-    this.ws = next;
+  // Starts using a connection that is ready, sending whatever the last one left unanswered
+  private adopt = (ws: WebSocket) => {
+    if (this.stopped || this.hungUp) return ws.close();
+    this.ws = ws;
+    this.live = true;
     this.reconnectAt = performance.now() + RECONNECT_MS;
+    for (const turn of this.unanswered) {
+      turn.audio.forEach((chunk) => ws.send(chunk));
+      if (turn.sent && turn.audio.length) ws.send(JSON.stringify({ type: "user_done" }));
+    }
+    this.rest();
+  };
+
+  // Swaps in a fresh connection between turns, unless a turn started while it was connecting
+  private takeOver = (next: WebSocket, turns: number) => {
+    const idle = this.live && this.status === "listening" && !this.unanswered.length && this.history.length === turns;
+    if (this.stopped || !idle) return next.close();
+    const old = this.ws!;
+    this.adopt(next);
     old.send(JSON.stringify({ type: "end" }));
     old.close();
+  };
+
+  // The connection failed. Replace it without disturbing the call: you can keep talking, and a clip
+  // that is already playing carries on. After a hang-up the closing is expected.
+  private recover = () => {
+    if (this.stopped || this.hungUp) return;
+    const old = this.ws;
+    this.ws = undefined;
+    this.live = false;
+    clearTimeout(this.watchdog);
+    old?.close();
+    const wait = RECOVER_MS[this.tries++];
+    if (wait === undefined) {
+      this.o.onLost();
+      return this.stop();
+    }
+    if (this.pending) this.stopBuyer(); // a half-heard answer starts again from the top
+    this.rest();
+    this.retryTimer = setTimeout(() => this.open(this.adopt, this.recover), wait);
+  };
+
+  // Any message proves the connection works. Pings make silence meaningful, so wait for the first.
+  private heard(type: string) {
+    if (type !== "ping" && !this.watchdog) return;
+    clearTimeout(this.watchdog);
+    this.watchdog = setTimeout(this.recover, SILENT_MS);
+  }
+
+  // The status when nobody is speaking
+  private rest() {
+    if (this.speaking || this.playing) return;
+    if (!this.live) this.setStatus(this.tries > 1 || this.history.length ? "reconnecting" : "connecting");
+    else if (!this.pending) this.setStatus("listening");
+    else this.setStatus(this.history.length ? "thinking" : "connecting");
+  }
+
+  // Answers still on their way
+  private get pending() {
+    return this.unanswered.filter((turn) => turn.sent).length;
   }
 
   setPushToTalk(on: boolean) {
@@ -182,37 +262,27 @@ export class CallClient {
 
   // The mic button, hands-free: cut in or start talking, then tap again to send without waiting for the pause
   tap() {
-    if (this.pushToTalk || this.hungUp || this.ws?.readyState !== WebSocket.OPEN) return;
-    if (this.speaking) this.finishTurn();
-    else if (this.status === "listening" || this.status === "buyer-speaking") this.beginTurn();
+    if (this.pushToTalk || this.hungUp) return;
+    if (this.speaking) this.endTurn();
+    else if (this.live && (this.status === "listening" || this.status === "buyer-speaking")) this.beginTurn();
   }
 
   // The talk button was pressed
   startTalking() {
-    if (!this.pushToTalk || this.speaking || this.hungUp || this.ws?.readyState !== WebSocket.OPEN) return;
-    if (this.status === "thinking" || this.status === "connecting") return;
-    this.beginTurn();
+    if (!this.pushToTalk || this.speaking || this.hungUp || !this.live) return;
+    if (this.status === "listening" || this.status === "buyer-speaking") this.beginTurn();
   }
 
   // The talk button was released
   stopTalking() {
-    if (this.pushToTalk && this.speaking) this.finishTurn();
-  }
-
-  private finishTurn() {
-    if (performance.now() - this.talkingSince < MIN_HOLD_MS) {
-      this.speaking = false;
-      this.setStatus("listening");
-      return;
-    }
-    this.endTurn();
+    if (this.pushToTalk && this.speaking) this.endTurn();
   }
 
   stop() {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.watchdog);
-    window.removeEventListener("offline", this.drop);
+    clearTimeout(this.retryTimer);
     try { this.ws?.send(JSON.stringify({ type: "end" })); } catch {}
     this.ws?.close();
     this.stopBuyer();
@@ -221,34 +291,18 @@ export class CallClient {
     this.setStatus("ended");
   }
 
-  // The connection failed. After a hang-up that is expected, and the goodbye finishes playing.
-  private drop = () => {
-    if (this.stopped || this.hungUp) return;
-    this.o.onLost();
-    this.stop();
-  };
-
-  private expectReply() {
-    this.watchdog = setTimeout(this.drop, REPLY_TIMEOUT_MS);
-  }
-
   private releaseMic() {
     if (this.node) this.node.port.onmessage = null;
     this.stream?.getTracks().forEach((t) => t.stop());
   }
 
   private setStatus(s: CallStatus) {
-    clearTimeout(this.watchdog); // any change of status shows the call is moving
     this.status = s;
     this.o.onStatus(s);
   }
 
   private onMessage(m: { type: string; [k: string]: unknown }) {
     switch (m.type) {
-      case "ready":
-        // With history there is no opening line, so it's your turn straight away
-        if (this.o.history?.length) this.setStatus("listening");
-        break;
       case "buyer_audio":
         if (this.skip) break;
         this.queue.push(m.audio as string);
@@ -259,7 +313,8 @@ export class CallClient {
         this.o.onTranscript(this.history);
         if (!this.speaking) this.o.onPartial("");
         this.replyDone();
-        if (!this.playing && this.status === "buyer-speaking") this.setStatus("listening");
+        this.tries = 0;
+        this.rest();
         break;
       case "transcript":
         if (!m.final) {
@@ -271,7 +326,7 @@ export class CallClient {
         if (m.text) this.o.onRepTurn(this.history.length, this.trust);
         else {
           this.replyDone(); // nothing was heard, so no reply is coming
-          this.setStatus("listening");
+          this.rest();
         }
         break;
       case "trust":
@@ -289,14 +344,15 @@ export class CallClient {
       case "error":
         this.o.onError(m.message as string);
         if (!this.speaking) this.o.onPartial("");
-        this.replyDone();
-        if (!this.speaking) this.setStatus("listening");
+        // Without history the opening line failed; the next connection sends it again
+        if (this.history.length) this.replyDone();
+        this.rest();
         break;
     }
   }
 
   private replyDone() {
-    if (this.pending) this.pending--;
+    if (this.unanswered[0]?.sent) this.unanswered.shift();
     if (this.skip) this.skip--;
   }
 
@@ -306,7 +362,7 @@ export class CallClient {
       this.playing = false;
       if (this.hungUp) return this.stop();
       // A gap between sentences is still the buyer's turn
-      if (this.status === "buyer-speaking" && !this.pending) this.setStatus("listening");
+      if (this.status === "buyer-speaking" && (!this.pending || !this.live)) this.rest();
       return;
     }
     this.playing = true;
@@ -327,8 +383,8 @@ export class CallClient {
   }
 
   private onChunk(pcm: ArrayBuffer, rms: number) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    if (this.status === "thinking" || this.status === "connecting") return;
+    // A turn that has started is recorded through a reconnect; a new one waits for the connection
+    if (!this.speaking && (!this.live || (this.status !== "listening" && this.status !== "buyer-speaking"))) return;
     const now = performance.now();
     const loud = !this.pushToTalk && rms > SPEECH_RMS;
     this.mic = Math.min(1, rms * 6);
@@ -336,7 +392,7 @@ export class CallClient {
     // Between turns: time to move to a fresh connection
     if (now > this.reconnectAt && this.status === "listening" && !this.speaking && !loud) {
       this.reconnectAt = now + RETRY_MS;
-      this.connect();
+      this.open(this.takeOver, () => {}); // if it fails, the current connection carries on
     }
 
     if (!this.speaking) {
@@ -347,7 +403,7 @@ export class CallClient {
       return;
     }
 
-    this.ws.send(pcm);
+    this.sendAudio(pcm);
     this.peak = Math.max(this.peak, rms);
     if (rms > Math.min(SPEECH_RMS, Math.max(STILL_SPEECH_RMS, this.peak * 0.15))) this.lastLoud = now;
     if (!this.pushToTalk && now - this.lastLoud > silenceFor(this.partial)) this.endTurn();
@@ -360,19 +416,24 @@ export class CallClient {
     this.partial = "";
     this.o.onPartial("");
     this.loudRun = 0;
-    this.lastLoud = this.talkingSince = performance.now();
+    this.lastLoud = performance.now();
     this.skip = this.pending;
     if (this.playing) this.stopBuyer();
     this.setStatus("you-speaking");
-    this.preRoll.forEach((c) => this.ws!.send(c));
+    this.unanswered.push({ audio: [], sent: false });
+    this.preRoll.forEach((chunk) => this.sendAudio(chunk));
     this.preRoll = [];
+  }
+
+  private sendAudio(chunk: ArrayBuffer) {
+    this.unanswered.at(-1)!.audio.push(chunk);
+    if (this.live) this.ws!.send(chunk);
   }
 
   private endTurn() {
     this.speaking = false;
-    this.pending++;
-    this.ws!.send(JSON.stringify({ type: "user_done" }));
-    this.setStatus("thinking");
-    this.expectReply();
+    this.unanswered.at(-1)!.sent = true;
+    if (this.live) this.ws!.send(JSON.stringify({ type: "user_done" }));
+    this.rest();
   }
 }

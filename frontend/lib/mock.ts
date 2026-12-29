@@ -214,24 +214,39 @@ export class MockSocket {
   }
 }
 
-export function mockReport({ language, history }: ReportRequest): Report {
+export function mockReport({ language, history, ended_by }: ReportRequest): Report {
   const script = scriptFor(language);
   const userTurns = history.flatMap((t, i) => (t.role === "user" ? [i] : []));
-  const n = Math.min(userTurns.length, 5);
   const said = (line: string) => history.some((t) => t.role === "assistant" && t.content === line);
   const booked = said(script.buyer[script.buyer.length - 1]);
 
-  const points = [
-    { turn_index: userTurns[0] ?? null, focus: "Respect that he is busy.", try_saying: script.better[0] },
-    { turn_index: userTurns[2] ?? null, focus: "Give the value before the price.", try_saying: script.better[1] },
-  ];
+  // The script's five lines, in order, do these
+  const doneAt: Record<string, number | undefined> = {
+    asked_permission: userTurns[0],
+    asked_about_work: userTurns[1],
+    asked_about_problem: userTurns[1],
+    explained_clearly: userTurns[2],
+    linked_to_need: userTurns[3],
+    answered_doubts: userTurns[3],
+    asked_for_goal: userTurns[4],
+    won_goal: booked ? history.length - 1 : undefined,
+  };
+  const checks = [
+    "gave_name", "gave_reason", "asked_permission", "asked_about_work", "asked_about_problem",
+    "explained_clearly", "linked_to_need", "answered_doubts", "asked_for_goal", "won_goal",
+  ].map((id) => ({ id, turn_index: doneAt[id] ?? null }));
 
   return {
-    score: Math.min(30 + n * 8 + (booked ? 20 : 0), 100),
-    outcome: booked ? "demo_booked" : said(script.goodbye) ? "hung_up" : "not_booked",
+    score: 10 * checks.filter((c) => c.turn_index !== null).length,
+    outcome: booked ? "demo_booked" : ended_by === "buyer" ? "hung_up" : "not_booked",
     summary: booked
       ? "You booked the demo. Next time, find the problem's cost before talking about price."
       : "The demo is not booked yet. Dig into his problem, then ask for a day and time.",
-    points,
+    checks,
+    strengths: userTurns[1] === undefined ? [] : [{ turn_index: userTurns[1], text: "You asked how he works before you pitched." }],
+    points: [
+      { turn_index: userTurns[0] ?? null, focus: "Respect that he is busy.", why: "He told you to say it quickly.", try_saying: script.better[0] },
+      { turn_index: userTurns[2] ?? null, focus: "Give the value before the price.", why: "He compared the price with the machine he already has.", try_saying: script.better[1] },
+    ],
   };
 }

@@ -20,13 +20,15 @@ export type Scenario = {
   languages: string[];
 };
 
-export type ReportRequest = { scenario: string; language: string; difficulty: string; history: Turn[] };
+export type ReportRequest = { scenario: string; language: string; difficulty: string; history: Turn[]; ended_by: "buyer" | "rep" };
 
 export type Report = {
   score: number;
   outcome: "demo_booked" | "not_booked" | "hung_up";
   summary: string;
-  points: { focus: string; try_saying: string; turn_index: number | null }[];
+  checks: { id: string; turn_index: number | null }[]; // the turn that did it; null means missed
+  strengths: { text: string; turn_index: number }[];
+  points: { focus: string; why: string; try_saying: string; turn_index: number | null }[];
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

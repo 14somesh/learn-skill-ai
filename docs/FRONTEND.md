@@ -43,6 +43,7 @@ Server sends:
 - `hangup`
 - `limit` (sent in place of `hangup` when the call reaches its longest length)
 - `error {message}`
+- `ping` (every 3 s, so the browser can tell a slow reply from a dead connection)
 
 Trust starts at 40. If history is sent, the server sends only `ready` (no opening line).
 
@@ -52,7 +53,7 @@ Trust starts at 40. If history is sent, the server sends only `ready` (no openin
 
 ### `POST /report`
 
-Request: `{scenario, language, difficulty, history}`
+Request: `{scenario, language, difficulty, history, ended_by: "buyer" | "rep"}`
 
 Response:
 
@@ -60,7 +61,9 @@ Response:
 {
   score: 0-100,
   outcome: "demo_booked" | "not_booked" | "hung_up",
-  points: [{focus, try_saying, turn_index | null}],   // up to 4, most important first
+  checks: [{id, turn_index | null}],                  // the turn that did it; null means missed
+  strengths: [{text, turn_index}],                    // up to 3
+  points: [{focus, why, try_saying, turn_index | null}],   // up to 4, most important first
   summary
 }
 ```
@@ -86,7 +89,7 @@ If time runs short, never drop the live call, trust meter, report or retry.
 
 - `frontend/app/page.tsx`: landing page. `app/practice/page.tsx`: situation picker and pre-call brief. `components/CallScreen.tsx`: live call screen (buyer, status, timer, trust meter, transcript, hang-up). `components/ReportScreen.tsx`: report after the call.
 - Design system: tokens and `.display`, `.btn`, `.btn-primary`, `.on-ink` in `app/globals.css` (yellow `sign`, navy `ink`, `go`/`stop` for trust and call actions). Font: Anek Devanagari. Light theme only.
-- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It handles `ready`, `trust` and `hangup`, and sends `history` and `trust` on retry and on the 4-minute reconnect (`RECONNECT_MS`). Hold to talk is the backup for noisy rooms. A dropped or silent connection (`REPLY_TIMEOUT_MS`) offers Resume call.
+- `frontend/lib/callClient.ts`: mic, speech detection, WebSocket and buyer audio. It handles `ready`, `trust` and `hangup`, and sends `history` and `trust` on retry and on the 4-minute reconnect (`RECONNECT_MS`). Hold to talk is the backup for noisy rooms. A dropped or silent connection (`SILENT_MS`) is replaced automatically and unanswered turns are sent again. Resume call appears only after every try in `RECOVER_MS` fails.
 - `frontend/lib/api.ts`: `getScenarios()`, `getReport()`, `BACKEND_WS` and the `MOCK` flag. Screens should use these.
 - `frontend/lib/mock.ts`: fake `/ws`, scenarios and report. Buyer audio is a beep, your transcript is scripted. The 6th turn triggers `hangup`.
 - `frontend/public/pcm-worklet.js`: 16 kHz PCM capture in roughly 100 ms chunks.

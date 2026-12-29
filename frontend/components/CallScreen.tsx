@@ -13,6 +13,7 @@ type Props = { scenario: Scenario; language: string; difficulty: string; onBack:
 const STATUS_TEXT: Record<CallStatus, string> = {
   idle: "Ready to call",
   connecting: "Calling…",
+  reconnecting: "Reconnecting. Stay on the call…",
   "buyer-speaking": "Buyer is speaking",
   listening: "Your turn: speak",
   "you-speaking": "Listening to you…",
@@ -53,7 +54,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
   const lastTurn = useRef<HTMLLIElement>(null);
   const level = useCallback(() => call.current?.level() ?? 0, []);
   const live = status !== "idle" && status !== "ended";
-  const connected = live && status !== "connecting";
+  const connected = live && status !== "connecting" && status !== "reconnecting";
   const { name, role } = scenario.buyer;
 
   // Leaving the screen (e.g. browser back) must hang up and release the mic
@@ -129,7 +130,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
     if (!report) {
       setWriting(true);
       try {
-        setReport(await getReport({ scenario: scenario.id, language, difficulty, history: turns }));
+        setReport(await getReport({ scenario: scenario.id, language, difficulty, history: turns, ended_by: hungUp === "buyer" ? "buyer" : "rep" }));
       } catch (e) {
         // fetch throws TypeError when the backend can't be reached at all
         setError(e instanceof TypeError || !(e instanceof Error) ? "Could not reach the backend. Try again." : e.message);
@@ -214,7 +215,7 @@ export default function CallScreen({ scenario, language, difficulty, onBack }: P
           )}
         </div>
 
-        <Waveform level={level} waiting={status === "thinking" || status === "connecting"} className="my-1 h-[22dvh] max-h-64 min-h-16 shrink-0" />
+        <Waveform level={level} waiting={status === "thinking" || status === "connecting" || status === "reconnecting"} className="my-1 h-[22dvh] max-h-64 min-h-16 shrink-0" />
 
         <div className="stage-controls px-gutter pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
           <p className="text-lg font-medium" aria-live="polite">{heading}</p>

@@ -25,6 +25,20 @@ const OUTCOME: Record<Report["outcome"], string> = {
   hung_up: "The buyer hung up",
 };
 
+// The steps of a good sales call, in the order they usually happen
+const CHECKS: Record<string, string> = {
+  gave_name: "Said your name",
+  gave_reason: "Said why you were calling",
+  asked_permission: "Respected their time",
+  asked_about_work: "Asked how they work today",
+  asked_about_problem: "Asked about a problem",
+  explained_clearly: "Explained the offer clearly",
+  linked_to_need: "Linked it to what they said",
+  answered_doubts: "Answered their doubt",
+  asked_for_goal: "Asked for a specific next step",
+  won_goal: "Got their agreement",
+};
+
 export default function ReportScreen({ report, before, turns, trust, language, onRetry, onCallAgain, onBack }: Props) {
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -73,6 +87,20 @@ export default function ReportScreen({ report, before, turns, trust, language, o
       </section>
 
       <section className="px-gutter py-10 lg:pl-16">
+        {report.strengths.length > 0 && (
+          <div className="mb-12 max-w-3xl">
+            <h2 className="display text-statement">What worked</h2>
+            <ul className="mt-4 divide-y divide-line">
+              {report.strengths.map((s, i) => (
+                <li key={i} className="py-5">
+                  <p lang={language} className="text-xl leading-snug font-semibold">{s.text}</p>
+                  <YouSaid language={language} line={turns[s.turn_index]?.content} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <h2 className="display text-statement">Focus on these next</h2>
         <ol className="mt-4 max-w-3xl divide-y divide-line">
           {report.points.map((p, i) => {
@@ -82,6 +110,8 @@ export default function ReportScreen({ report, before, turns, trust, language, o
                 <span className="text-xl font-semibold text-cyan tabular-nums" aria-hidden="true">{i + 1}</span>
                 <div>
                   <p lang={language} className="text-xl leading-snug font-semibold">{p.focus}</p>
+                  {p.why !== p.focus && <p lang={language} className="mt-2 text-lg leading-relaxed">{p.why}</p>}
+                  <YouSaid language={language} line={turn?.content} />
                   <p className="mt-4 text-mist">Try saying</p>
                   <p lang={language} className="mt-1 border-l-2 border-magenta pl-4 text-lg leading-relaxed text-balance">{p.try_saying}</p>
                   {turn && (
@@ -95,8 +125,34 @@ export default function ReportScreen({ report, before, turns, trust, language, o
             );
           })}
         </ol>
+
+        <div className="mt-12 max-w-3xl">
+          <h2 className="display text-statement">How you were scored</h2>
+          <p className="mt-2 text-mist">Every step counts the same towards your score.</p>
+          <ul className="mt-4 divide-y divide-line">
+            {report.checks.map((c) => {
+              const done = c.turn_index !== null;
+              return (
+                <li key={c.id} className="flex items-baseline justify-between gap-4 py-3 text-lg">
+                  <span>{CHECKS[c.id] ?? c.id}</span>
+                  <span className={`shrink-0 font-semibold ${done ? "text-cyan" : "text-warn"}`}>{done ? "Done" : "Missed"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </section>
     </main>
+  );
+}
+
+function YouSaid({ language, line }: { language: string; line?: string }) {
+  if (!line) return null;
+  return (
+    <>
+      <p className="mt-4 text-mist">You said</p>
+      <p lang={language} className="mt-1 text-lg leading-relaxed">{line}</p>
+    </>
   );
 }
 
